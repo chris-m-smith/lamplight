@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
+import android.net.Uri
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
@@ -70,6 +71,11 @@ object DeviceModes {
         val intent = packages.getLeanbackLaunchIntentForPackage(appPackage) ?: packages.getLaunchIntentForPackage(appPackage)
         return intent != null && runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
+
+    /** Hands a web address to whichever app on the device opens it. False when none does. */
+    fun openWeb(context: Context, address: String): Boolean = runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
 
     fun openSettings(context: Context) {
         runCatching { context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

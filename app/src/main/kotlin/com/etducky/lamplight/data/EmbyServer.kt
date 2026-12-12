@@ -145,6 +145,8 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
 
     override suspend fun item(id: String): Item = client.get { emby("${itemsPath()}/$id") }.body()
 
+    override suspend fun localTrailers(itemId: String): List<Item> = client.get { emby("${itemsPath()}/$itemId/LocalTrailers") }.body()
+
     override suspend fun seasons(seriesId: String): List<Item> = page("/Shows/$seriesId/Seasons").items
 
     override suspend fun episodes(seriesId: String, seasonId: String): List<Item> =

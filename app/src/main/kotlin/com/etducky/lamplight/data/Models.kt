@@ -82,6 +82,10 @@ data class Item(
     /** More than one entry means the server holds several versions, such as 4K and 1080p. */
     val mediaSources: List<MediaSource> = emptyList(),
     val chapters: List<Chapter> = emptyList(),
+    /** Trailer files kept on the server beside the title. */
+    val localTrailerCount: Int = 0,
+    /** Trailers on the web, usually on a video site. */
+    val remoteTrailers: List<RemoteTrailer> = emptyList(),
     /** Set only for Plex, which addresses pictures and files by path. */
     @Transient val art: ArtPaths? = null,
     @Transient val mediaPath: String? = null,
@@ -93,6 +97,10 @@ data class Item(
 /** A titled row of items, such as "Because you watched Northbound". */
 @DoNotMutate
 data class Shelf(val title: String, val items: List<Item>)
+
+@DoNotMutate
+@Serializable
+data class RemoteTrailer(val url: String = "", val name: String? = null)
 
 @DoNotMutate
 @Serializable

@@ -41,6 +41,11 @@ import com.etducky.lamplight.data.similarSource
 import com.etducky.lamplight.data.streamsOf
 import com.etducky.lamplight.data.timeLeft
 import com.etducky.lamplight.data.title
+import androidx.compose.ui.platform.LocalContext
+import com.etducky.lamplight.DeviceModes
+import com.etducky.lamplight.data.hasTrailer
+import com.etducky.lamplight.data.trailerAction
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -125,7 +130,29 @@ private fun PlayButtons(item: Item, choice: TrackChoice, open: (String) -> Unit)
             PillButton(onClick = { open(playerRoute(item.id, 0, choice)) }, modifier = focused, primary = true) { Text("Play") }
         }
         item.ownSeriesId?.let { series -> PillButton(onClick = { open(itemRoute(series)) }) { Text("Go to series") } }
+        TrailerButton(item, open)
     }
+}
+
+/**
+ * Shown when the server lists a trailer for the title. A trailer file on the server plays in the
+ * app. One on the web is handed to the device, which opens it in a video app or a browser.
+ */
+@Composable
+private fun TrailerButton(item: Item, open: (String) -> Unit) {
+    if (!item.hasTrailer) return
+    val api = app().api
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var label by remember(item.id) { mutableStateOf("Trailer") }
+    PillButton(onClick = {
+        scope.launch {
+            val local = if (item.localTrailerCount > 0) runCatching { api.localTrailers(item.id) }.getOrDefault(emptyList()) else emptyList()
+            val action = trailerAction(item, local)
+            val opened = action?.playItemId?.let { open(playerRoute(it, 0)) } != null || action?.openUrl?.let { DeviceModes.openWeb(context, it) } == true
+            if (!opened) label = "No app here can open the trailer"
+        }
+    }) { Text(label) }
 }
 
 /** Shown only when there is something to choose. The choice also applies when the server transcodes. */
@@ -204,12 +231,13 @@ private fun SeriesHeader(series: Item, nextUp: Item?, open: (String) -> Unit) {
         Text(series.name, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(series.facts, color = Mist, style = MaterialTheme.typography.bodyMedium)
         Text(series.overview.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (nextUp != null) {
-            PillButton(
-                onClick = { open(playerRoute(nextUp.id, nextUp.resumeTicks)) },
-                modifier = Modifier.padding(top = 6.dp).initialFocus(),
-                primary = true,
-            ) { Text(listOfNotNull("Play", nextUp.episodeCode, nextUp.name).joinToString("  ")) }
+        Row(modifier = Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (nextUp != null) {
+                PillButton(onClick = { open(playerRoute(nextUp.id, nextUp.resumeTicks)) }, modifier = Modifier.initialFocus(), primary = true) {
+                    Text(listOfNotNull("Play", nextUp.episodeCode, nextUp.name).joinToString("  "))
+                }
+            }
+            TrailerButton(series, open)
         }
     }
 }

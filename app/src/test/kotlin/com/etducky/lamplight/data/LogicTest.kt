@@ -255,6 +255,26 @@ class LogicTest {
     }
 
     @Test
+    fun `a trailer on the server is preferred to one on the web`() {
+        val web = listOf(RemoteTrailer("plugin://odd"), RemoteTrailer(" https://video.example/watch?v=1 "), RemoteTrailer("http://video.example/2"))
+        val both = Item(id = "m", localTrailerCount = 1, remoteTrailers = web)
+        assertEquals("https://video.example/watch?v=1", both.webTrailer)
+        assertEquals("http://video.example/2", Item(remoteTrailers = listOf(RemoteTrailer("ftp://x"), RemoteTrailer("http://video.example/2"))).webTrailer)
+        assertNull(Item(remoteTrailers = listOf(RemoteTrailer("plugin://odd"), RemoteTrailer(""))).webTrailer)
+        assertEquals(listOf(true, true, true, false, false), listOf(
+            both.hasTrailer,
+            Item(localTrailerCount = 1).hasTrailer,
+            Item(remoteTrailers = web).hasTrailer,
+            Item().hasTrailer,
+            Item(remoteTrailers = listOf(RemoteTrailer("plugin://odd"))).hasTrailer,
+        ))
+        assertEquals(TrailerAction(playItemId = "t1"), trailerAction(both, listOf(Item(id = ""), Item(id = "t1"), Item(id = "t2"))))
+        assertEquals(TrailerAction(openUrl = "https://video.example/watch?v=1"), trailerAction(both, emptyList()))
+        assertEquals(TrailerAction(openUrl = "https://video.example/watch?v=1"), trailerAction(both, listOf(Item(id = ""))))
+        assertNull(trailerAction(Item(localTrailerCount = 1), emptyList()))
+    }
+
+    @Test
     fun `the next episode follows the current one`() {
         val episodes = listOf(Item(id = "a"), Item(id = "b"), Item(id = "c"))
         assertEquals("b", nextAfter(episodes, "a")?.id)

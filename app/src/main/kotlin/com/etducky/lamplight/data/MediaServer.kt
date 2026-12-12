@@ -78,6 +78,9 @@ interface MediaServer {
 
     suspend fun similar(itemId: String): List<Item>
 
+    /** Trailer files the server holds for a title. Servers that have no such thing return none. */
+    suspend fun localTrailers(itemId: String): List<Item> = emptyList()
+
     suspend fun item(id: String): Item
     suspend fun seasons(seriesId: String): List<Item>
     suspend fun episodes(seriesId: String, seasonId: String): List<Item>
