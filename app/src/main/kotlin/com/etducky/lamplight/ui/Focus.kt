@@ -18,6 +18,12 @@ import androidx.compose.ui.focus.onFocusChanged
  */
 class FocusMemory(var key: String? = null) {
     var pending: Boolean = key != null
+
+    /** True when the screen is being come back to, so focus belongs where it was left. */
+    val restored: Boolean = key != null
+
+    /** True once the screen's starting element has taken focus for the first time. */
+    var started: Boolean = false
 }
 
 private val FocusMemorySaver = Saver<FocusMemory, String>(save = { it.key }, restore = { FocusMemory(it) })
@@ -51,13 +57,20 @@ fun Modifier.focusKey(key: String): Modifier {
     return focusRequester(requester).onFocusChanged { if (it.isFocused) memory.key = key }
 }
 
-/** Where focus starts the first time a screen opens. Ignored when there is a remembered place. */
+/**
+ * Where focus starts the first time a screen opens. Ignored when there is a remembered place.
+ * On a newly opened screen the first of these always takes focus, even when the device has already
+ * put focus on whatever sat nearest to the button pressed on the screen before.
+ */
 @Composable
 fun Modifier.initialFocus(): Modifier {
     val memory = LocalFocusMemory.current
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) {
-        if (memory.key == null) runCatching { requester.requestFocus() }
+        if (!memory.restored && (memory.key == null || !memory.started)) {
+            memory.started = true
+            runCatching { requester.requestFocus() }
+        }
     }
     return focusRequester(requester)
 }

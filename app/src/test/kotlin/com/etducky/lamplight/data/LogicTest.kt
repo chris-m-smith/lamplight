@@ -296,6 +296,22 @@ class LogicTest {
     }
 
     @Test
+    fun `a failed original file is converted once and a second failure is shown`() {
+        val original = StreamPlan("i", "http://s/file", isTranscode = false, mediaSourceId = "m", playSessionId = null, liveStreamId = null, subtitles = emptyList())
+        val converted = original.copy(isTranscode = true)
+        val channel = original.copy(local = true)
+        val asked = TrackChoice(convert = true)
+        assertEquals(
+            listOf(true, false, false, false),
+            listOf(triesConversion(original, TrackChoice()), triesConversion(original, asked), triesConversion(converted, asked), triesConversion(channel, TrackChoice())),
+        )
+        assertEquals("The original file did not play on this device. Asking the server to convert it.", playbackNotice("Broken.", original, TrackChoice()))
+        assertEquals("Broken. The server was asked to convert this title and sent the original file again.", playbackNotice("Broken.", original, asked))
+        assertEquals("Broken.", playbackNotice("Broken.", converted, asked))
+        assertEquals("Broken.", playbackNotice("Broken.", channel, TrackChoice()))
+    }
+
+    @Test
     fun `the next episode follows the current one`() {
         val episodes = listOf(Item(id = "a"), Item(id = "b"), Item(id = "c"))
         assertEquals("b", nextAfter(episodes, "a")?.id)

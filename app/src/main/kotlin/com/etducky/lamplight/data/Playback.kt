@@ -89,6 +89,20 @@ fun localPlan(id: String, url: String, headers: Map<String, String> = emptyMap()
 )
 
 /**
+ * Whether a stream that failed is answered by asking the server to convert the title. That is tried
+ * once, for an original file. A converted stream, a playlist channel, and an original file the
+ * server sent again after being asked to convert have nothing further to fall back on.
+ */
+fun triesConversion(plan: StreamPlan, choice: TrackChoice): Boolean = plan.canConvert && !choice.convert
+
+/** What the player says when a stream fails: that a converted stream is on its way, or what went wrong. */
+fun playbackNotice(problem: String, plan: StreamPlan, choice: TrackChoice): String = when {
+    triesConversion(plan, choice) -> "The original file did not play on this device. Asking the server to convert it."
+    plan.canConvert -> "$problem The server was asked to convert this title and sent the original file again."
+    else -> problem
+}
+
+/**
  * Picks the stream the server offered. The original file is used whenever the server
  * says this device can play it. Otherwise the server's HLS transcode is used.
  */

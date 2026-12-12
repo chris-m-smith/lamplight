@@ -74,6 +74,10 @@ import com.etducky.lamplight.ui.PillButton
 import com.etducky.lamplight.ui.app
 import com.etducky.lamplight.ui.initialFocus
 import com.etducky.lamplight.ui.rememberLoad
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.widthIn
+import com.etducky.lamplight.data.playbackNotice
+import com.etducky.lamplight.data.triesConversion
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -122,7 +126,8 @@ fun PlayerScreen(
         when {
             data.plan == null -> Message("The server offered no playable stream.")
             ended -> UpNext(data.item, onPlayNext, onFinished)
-            else -> key(data.plan) {
+            // Keyed on the choice as well, so asking again always starts a new player, even for the same stream.
+            else -> key(data.plan, data.choice) {
                 Playback(data.item, data.plan, data.intro, startAt, data.choice, onEnded = { ended = true }) { wanted, positionTicks ->
                     startAt = positionTicks
                     picked = wanted
@@ -161,7 +166,8 @@ private fun Playback(
         // A problem with the original file is answered by switching to a converted stream at the same
         // position. A problem with a converted stream has no further fallback, so it is shown.
         val listener = playerListener(plan.local, onEnded = onEnded) { problem ->
-            if (plan.canConvert) restartWith(choice.copy(convert = true)) else error = problem
+            error = playbackNotice(problem, plan, choice)
+            if (triesConversion(plan, choice)) restartWith(choice.copy(convert = true))
         }
         val decoderWatch = decoderListener { decoder = it }
         val audioPick = audioPicker(player, plan.audioOrdinal)
@@ -195,7 +201,7 @@ private fun Playback(
         if (intro != null && position in intro) {
             SkipIntroButton(onSkip = { player.seekTo(intro.last) }, onGone = { stage.focus() })
         }
-        error?.let { Message(it) }
+        error?.let { Notice(it) }
         OptionsLayer(item, choice, clock, optionsOpen, controlsShown, onClose = { optionsOpen = false }, onPick = restartWith)
     }
 }
@@ -348,6 +354,17 @@ private fun TitleOverlay(item: Item, summary: String, clock: String, onOptions: 
         if (!LocalIsTv.current) PillButton(onClick = onOptions) { Text("Options") }
         Text(clock, style = MaterialTheme.typography.titleLarge)
     }
+}
+
+/** A playback problem, on a panel so it reads over the picture and beside the player's controls. */
+@Composable
+private fun BoxScope.Notice(text: String) {
+    Text(
+        text,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 132.dp).widthIn(max = 720.dp)
+            .background(Ink.copy(alpha = 0.92f), RoundedCornerShape(12.dp)).padding(horizontal = 28.dp, vertical = 16.dp),
+    )
 }
 
 /** Keeps the position readout up for a moment after the last press of Left or Right. */
