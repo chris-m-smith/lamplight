@@ -275,6 +275,27 @@ class LogicTest {
     }
 
     @Test
+    fun `a trailer on YouTube is shown inside the app`() {
+        val id = "dQw4w9WgXcQ"
+        val addresses = listOf(
+            "https://www.youtube.com/watch?v=$id", "http://youtube.com/watch?v=$id&t=4", "https://m.youtube.com/watch?feature=share&v=$id",
+            "https://youtu.be/$id", "https://youtu.be/$id?t=9", "https://www.youtube.com/embed/$id", "https://www.youtube-nocookie.com/embed/$id?rel=0",
+            "https://youtube.com/shorts/$id",
+        )
+        assertEquals(List(addresses.size) { id }, addresses.map { youtubeId(it) })
+        val others = listOf(
+            "https://video.example/watch?v=$id", "https://www.youtube.com/watch?v=short", "https://www.youtube.com/watch?v=${id}extra",
+            "https://www.youtube.com/playlist?list=$id", "https://notyoutu.be/$id", "see https://youtu.be/$id", "",
+        )
+        assertEquals(List(others.size) { null }, others.map { youtubeId(it) })
+        val address = "https://youtu.be/$id"
+        assertEquals(TrailerAction(embedId = id, openUrl = address), trailerAction(Item(remoteTrailers = listOf(RemoteTrailer(address))), emptyList()))
+        assertEquals("https://www.youtube.com/watch?v=$id", youtubeWatchAddress(id))
+        val page = trailerPage(id)
+        assertEquals(listOf(true, true, false, false), listOf("videoId: '$id'" in page, "origin: '$TRAILER_ORIGIN'" in page, "VIDEO_ID" in page, "PAGE_ORIGIN" in page))
+    }
+
+    @Test
     fun `the next episode follows the current one`() {
         val episodes = listOf(Item(id = "a"), Item(id = "b"), Item(id = "c"))
         assertEquals("b", nextAfter(episodes, "a")?.id)

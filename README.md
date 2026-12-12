@@ -104,6 +104,7 @@ An address with no port, or with port 443, is treated as https.
 **Title pages**
 
 - Movie and episode pages with resume, start over, watched, favorite, and audio and subtitle pickers. The picks apply to direct streams and to server transcodes.
+- A title's page has a Trailer button when the server lists a trailer. A trailer file on the server plays in the app's player. A trailer on YouTube plays in YouTube's embedded player inside the app (Emby and Jellyfin).
 - An episode's page has "Go to series", and its "More like this" row shows titles like its series.
 - Series pages with seasons and episodes, and a "More like this" row below the episodes. In the episode row, Select plays and holding Select opens the episode's page.
 - A version picker when the server holds a title more than once, for example in 4K and in 1080p.

@@ -22,12 +22,14 @@ Removing a profile, disconnecting the requests server, or uninstalling the app d
 
 ## Where Lamplight connects
 
-Lamplight only connects to services you set up:
+Lamplight connects to services you set up, and to YouTube when you choose to play a trailer that is hosted there:
 
 - The media servers you add (Emby, Jellyfin or Plex). The app sends your sign-in, your browsing and your playback progress to that server, as any client for it does. The server's owner decides how that is handled.
 - plex.tv, only when you link a Plex account, to complete the sign-in and list the servers you can reach.
 - A requests server (Seerr, Overseerr or Jellyseerr), only if you connect one. Posters shown from it load from the picture addresses that server supplies.
 - The playlist and guide addresses you add, and the channel addresses inside those playlists, in versions of the app that have playlists. Lamplight supplies no playlists or channels. Whoever runs those addresses sees the requests, as with any player.
+
+When you press Trailer on a title whose trailer is on YouTube, Lamplight shows it in YouTube's embedded player. YouTube receives that request, may store cookies inside the app's web view and may show ads, under Google's privacy policy. Nothing is sent to YouTube until you press Trailer.
 
 Lamplight allows plain http connections because many home servers do not use https. A connection over plain http is not encrypted. Use an https address when your server has one.
 

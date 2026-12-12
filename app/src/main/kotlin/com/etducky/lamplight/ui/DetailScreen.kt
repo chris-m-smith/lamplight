@@ -46,6 +46,8 @@ import com.etducky.lamplight.DeviceModes
 import com.etducky.lamplight.data.hasTrailer
 import com.etducky.lamplight.data.trailerAction
 import kotlinx.coroutines.launch
+import android.content.Context
+import com.etducky.lamplight.data.TrailerAction
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 
@@ -134,9 +136,20 @@ private fun PlayButtons(item: Item, choice: TrackChoice, open: (String) -> Unit)
     }
 }
 
+/** Where a trailer plays inside the app, as a route. Null for one that has to be handed to the device. */
+private fun trailerDestination(action: TrailerAction): String? =
+    action.playItemId?.let { playerRoute(it, 0) } ?: action.embedId?.let { trailerRoute(it) }
+
+private fun showTrailer(action: TrailerAction?, context: Context, open: (String) -> Unit): Boolean {
+    if (action == null) return false
+    val inApp = trailerDestination(action)
+    if (inApp != null) open(inApp)
+    return inApp != null || action.openUrl?.let { DeviceModes.openWeb(context, it) } == true
+}
+
 /**
  * Shown when the server lists a trailer for the title. A trailer file on the server plays in the
- * app. One on the web is handed to the device, which opens it in a video app or a browser.
+ * app, and so does one on YouTube. Any other web address is handed to the device.
  */
 @Composable
 private fun TrailerButton(item: Item, open: (String) -> Unit) {
@@ -149,8 +162,7 @@ private fun TrailerButton(item: Item, open: (String) -> Unit) {
         scope.launch {
             val local = if (item.localTrailerCount > 0) runCatching { api.localTrailers(item.id) }.getOrDefault(emptyList()) else emptyList()
             val action = trailerAction(item, local)
-            val opened = action?.playItemId?.let { open(playerRoute(it, 0)) } != null || action?.openUrl?.let { DeviceModes.openWeb(context, it) } == true
-            if (!opened) label = "No app here can open the trailer"
+            if (!showTrailer(action, context, open)) label = "No app here can open the trailer"
         }
     }) { Text(label) }
 }
