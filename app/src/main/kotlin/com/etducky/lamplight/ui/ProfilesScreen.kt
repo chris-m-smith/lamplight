@@ -67,7 +67,7 @@ private const val PRIVACY_NOTE =
 
 private val BUILD_NOTE =
     "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). " +
-        if (BuildConfig.IPTV) "GitHub build with live TV playlists. Not for app stores." else "App store build."
+        if (BuildConfig.KIOSK) "GitHub build with live TV playlists. Not for app stores." else "App store build."
 
 /**
  * The languages to start every title in, on every server. They replace the track a file or server

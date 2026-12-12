@@ -33,6 +33,9 @@ private val FIELD = Modifier.width(560.dp)
  * address of an M3U file, with the address of an XMLTV guide if there is one. Lamplight supplies
  * no channels of its own.
  */
+private const val PLAYLIST_NOTE =
+    "Lamplight plays playlists and does not supply any. Add only playlists and channels you have the right to watch."
+
 @Composable
 fun PlaylistsScreen(onChanged: () -> Unit) {
     val app = app()
@@ -47,6 +50,7 @@ fun PlaylistsScreen(onChanged: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Live TV playlists", style = MaterialTheme.typography.headlineMedium)
+        Text(PLAYLIST_NOTE, color = Mist, style = MaterialTheme.typography.bodySmall)
         app.session.playlists.forEach { playlist ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(playlist.name)

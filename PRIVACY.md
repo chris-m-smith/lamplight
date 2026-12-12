@@ -1,6 +1,6 @@
 # Lamplight privacy policy
 
-Last updated: December 10, 2026
+Last updated: December 12, 2026
 
 Lamplight is a free, open source app for playing media from servers you choose. It is published by ET Ducky LLC. The source code is at https://github.com/trucule/lamplight.
 
@@ -16,6 +16,7 @@ Lamplight stores these on the device so you do not have to sign in again:
 - The user name and the access token the server issued when you signed in. Passwords are sent to the server once to sign in and are not stored.
 - The address and session of a requests server, if you connect one.
 - Your settings, such as menu order and default languages.
+- The addresses of live TV playlists and guides you add, and the channels you star, in versions of the app that have playlists.
 
 Removing a profile, disconnecting the requests server, or uninstalling the app deletes this information.
 
@@ -26,6 +27,7 @@ Lamplight only connects to services you set up:
 - The media servers you add (Emby, Jellyfin or Plex). The app sends your sign-in, your browsing and your playback progress to that server, as any client for it does. The server's owner decides how that is handled.
 - plex.tv, only when you link a Plex account, to complete the sign-in and list the servers you can reach.
 - A requests server (Seerr, Overseerr or Jellyseerr), only if you connect one. Posters shown from it load from the picture addresses that server supplies.
+- The playlist and guide addresses you add, and the channel addresses inside those playlists, in versions of the app that have playlists. Lamplight supplies no playlists or channels. Whoever runs those addresses sees the requests, as with any player.
 
 Lamplight allows plain http connections because many home servers do not use https. A connection over plain http is not encrypted. Use an https address when your server has one.
 

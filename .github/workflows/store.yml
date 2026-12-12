@@ -2,7 +2,8 @@ name: Store build
 
 # Run by hand from the Actions tab. Builds the files the stores take, signed with the private
 # upload key kept in this repository's secrets: an app bundle for Google Play and an APK for Amazon.
-# A store build never has live TV playlists. The last steps check that before handing the files over.
+# The Google Play bundle has live TV playlists and the Amazon APK does not. Neither can open at
+# power-on or act as a home screen. The last step checks all of that before handing the files over.
 on:
   workflow_dispatch:
 
@@ -34,24 +35,32 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Checks
         run: ./gradlew detekt testDebugUnitTest
-      - name: Build the bundle and the APK
-        run: ./gradlew bundleRelease assembleRelease
+      # Two builds from the same code. Google Play gets live TV playlists. Amazon does not.
+      - name: Build the bundle for Google Play
+        env:
+          STORE_PLAYLISTS: "true"
+        run: |
+          ./gradlew bundleRelease
+          mkdir out
+          cp app/build/outputs/bundle/release/app-release.aab out/lamplight-store-google.aab
+      - name: Build the APK for Amazon
+        run: |
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk out/lamplight-store-amazon.apk
       - name: Refuse anything a store must not get
         run: |
-          mkdir out
-          cp app/build/outputs/bundle/release/app-release.aab out/lamplight-store.aab
-          cp app/build/outputs/apk/release/app-release.apk out/lamplight-store.apk
           aapt2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
-          "$aapt2" dump badging out/lamplight-store.apk | grep -q "^package: name='com.etducky.lamplight' " \
-            || { echo "The package name is not the one the stores list."; exit 1; }
-          manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml out/lamplight-store.apk)
+          "$aapt2" dump badging out/lamplight-store-amazon.apk | grep -q "^package: name='com.etducky.lamplight' " \
+            || { echo "The APK's package name is not the one the stores list."; exit 1; }
+          manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml out/lamplight-store-amazon.apk)
           echo "$manifest" | grep -A2 "lamplight.playlists" | grep -q "left-out" \
-            || { echo "This build has live TV playlists."; exit 1; }
-          bundle=$(unzip -p out/lamplight-store.aab base/manifest/AndroidManifest.xml | strings)
-          echo "$bundle" | grep -q "left-out" || { echo "The bundle has live TV playlists."; exit 1; }
-          if echo "$manifest$bundle" | grep -q "HomeAlias\|BootReceiver\|RECEIVE_BOOT_COMPLETED\|SYSTEM_ALERT_WINDOW"; then echo "This build can open at power-on or act as a home app."; exit 1; fi
+            || { echo "The Amazon APK has live TV playlists."; exit 1; }
+          bundle=$(unzip -p out/lamplight-store-google.aab base/manifest/AndroidManifest.xml | strings)
+          echo "$bundle" | grep -q "included" || { echo "The Google Play bundle has no live TV playlists."; exit 1; }
+          if echo "$bundle" | grep -q "left-out"; then echo "The Google Play bundle is marked both ways."; exit 1; fi
+          if echo "$manifest$bundle" | grep -q "HomeAlias\|BootReceiver\|RECEIVE_BOOT_COMPLETED\|SYSTEM_ALERT_WINDOW"; then echo "A store file can open at power-on or act as a home app."; exit 1; fi
           if echo "$bundle" | grep -q "com.etducky.lamplight.full"; then echo "The bundle has the GitHub package name."; exit 1; fi
-          echo "Store build checked: package com.etducky.lamplight, no playlists."
+          echo "Store files checked: package com.etducky.lamplight. Google Play bundle with playlists, Amazon APK without."
       - uses: actions/upload-artifact@v4
         with:
           name: lamplight-store

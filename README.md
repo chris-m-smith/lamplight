@@ -6,7 +6,7 @@ This is an independent project. It is not affiliated with or endorsed by Emby, J
 
 ## Contents
 
-- [Two builds](#two-builds)
+- [Three builds](#three-builds)
 - [Get the app](#get-the-app)
 - [Install on a TV](#install-on-a-tv)
 - [First run](#first-run)
@@ -33,23 +33,23 @@ This is an independent project. It is not affiliated with or endorsed by Emby, J
 
 The account and server names in these pictures are placeholders.
 
-## Two builds
+## Three builds
 
-The same code produces two apps. Which one you get depends on where it was built.
+The same code produces three apps. Which one you get depends on where it came from.
 
-| | Lamplight | Lamplight With IPTV |
-|---|---|---|
-| Where it comes from | App stores | This repository: the Build workflow, or your own build |
-| Package name | `com.etducky.lamplight` | `com.etducky.lamplight.full` |
-| Emby, Jellyfin and Plex | Yes | Yes |
-| Live TV from the media server | Yes | Yes |
-| Live TV playlists (M3U and XMLTV) | No | Yes |
-| Open at power-on | No | Yes |
-| Kiosk mode | No | Yes, except on Fire TV |
-| Apps section | No | Yes |
-| Permissions | Network | Network, run at startup, display over other apps |
+| | Lamplight on Amazon | Lamplight on Google Play | Lamplight With IPTV |
+|---|---|---|---|
+| Where it comes from | Amazon Appstore | Google Play | This repository: the Build workflow, or your own build |
+| Package name | `com.etducky.lamplight` | `com.etducky.lamplight` | `com.etducky.lamplight.full` |
+| Emby, Jellyfin and Plex | Yes | Yes | Yes |
+| Live TV from the media server | Yes | Yes | Yes |
+| Live TV playlists (M3U and XMLTV) | No | Yes | Yes |
+| Open at power-on | No | No | Yes |
+| Kiosk mode | No | No | Yes, except on Fire TV |
+| Apps section | No | No | Yes |
+| Permissions | Network | Network | Network, run at startup, display over other apps |
 
-The two install side by side, each with its own sign-ins and settings. A build from this repository cannot be submitted to a store in place of the store app, because its package name differs. [docs/store/README.md](docs/store/README.md) covers how store builds are made and checked.
+A store app and Lamplight With IPTV install side by side, each with its own sign-ins and settings. A build from this repository cannot be submitted to a store in place of the store app, because its package name differs. [docs/store/README.md](docs/store/README.md) covers how store builds are made and checked.
 
 ## Get the app
 
@@ -147,7 +147,7 @@ An address with no port, or with port 443, is treated as https.
 
 ## Live TV playlists
 
-Lamplight With IPTV only. Lamplight supplies no channels. You add the address of a playlist you are entitled to use.
+In Lamplight With IPTV and in the Google Play app. Lamplight supplies no channels. You add the address of a playlist you are entitled to use.
 
 1. Open "Live TV playlists" from the sign-in screen or Profiles, or "Playlists" inside Live TV.
 2. Enter a name and the address of an M3U playlist. The app checks that the address loads channels before saving it.
@@ -256,11 +256,11 @@ Mutation tests cover the logic in the `data` package, and the build fails below 
 |---|---|---|
 | Build (`build.yml`) | Every push | detekt, unit tests, and the `lamplight-github-playlists` artifact |
 | Mutation tests (`mutation.yml`) | Every push | The mutation score and report |
-| Store build (`store.yml`) | By hand | `lamplight-store.aab` and `lamplight-store.apk`, signed with the store key held in repository secrets |
+| Store build (`store.yml`) | By hand | `lamplight-store-google.aab` and `lamplight-store-amazon.apk`, signed with the store key held in repository secrets |
 
-**How the two builds are made**
+**How the builds are made**
 
-`app/build.gradle.kts` decides from the environment. With no store key present it sets the `.full` package name, turns on `BuildConfig.IPTV` and `BuildConfig.KIOSK`, and merges `app/src/full/AndroidManifest.xml`, which holds the start-up receiver, the home-screen entry and the extra permissions. With the store key present none of that is included, and the store workflow fails if it finds any of it in the finished files.
+`app/build.gradle.kts` decides from the environment. With no store key present it makes the full build: the `.full` package name, `BuildConfig.IPTV` and `BuildConfig.KIOSK` turned on, and `app/src/full/AndroidManifest.xml` merged in, which holds the start-up receiver, the home-screen entry and the extra permissions. With the store key present none of that is included. Playlists are then on only when `STORE_PLAYLISTS` is `true`, which the store workflow sets for the Google Play bundle and not for the Amazon APK. The workflow fails if either finished file is not what its store should get.
 
 **Layout**
 

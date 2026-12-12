@@ -40,16 +40,22 @@ Then add three secrets under the repository's Settings, Secrets and variables, A
 - `STORE_PASSWORD`: the password you chose
 - `STORE_KEY_ALIAS`: `lamplight`
 
-Run the "Store build" workflow from the Actions tab. Its `lamplight-store` artifact holds `lamplight-store.aab` for Google Play and `lamplight-store.apk` for Amazon. Each run gets a higher version code.
+Run the "Store build" workflow from the Actions tab. Its `lamplight-store` artifact holds two files. Each run gets a higher version code.
 
-Only files named `lamplight-store` go to a store. Four things keep a build with live TV playlists out:
+| File | Goes to | Live TV playlists |
+|---|---|---|
+| `lamplight-store-google.aab` | Google Play | Yes |
+| `lamplight-store-amazon.apk` | Amazon Appstore | No |
+
+Upload each file only to the store in its name. Amazon has been removing playlist players from Fire TV, so the Amazon file is built without them.
+
+What keeps the wrong thing out of a store:
 
 - A build made without the store key has the package name `com.etducky.lamplight.full`. Both stores refuse a file whose package name differs from the listing.
-- The store workflow has no option to include playlists.
-- The store workflow checks the finished APK and bundle, and fails if the package name is wrong or playlists are present.
+- The store workflow checks both finished files. It fails if the Amazon APK has playlists, if the Google Play bundle lacks them, if the package name is wrong, or if either file can open at power-on or act as a home screen.
 - The file from the ordinary build is named `lamplight-github-playlists.apk`, the app is labelled "Lamplight With IPTV", and the Profiles screen says which kind of build is running.
 
-Opening at power-on, kiosk mode (which makes the app a home screen) and the Apps section are also only in builds made without the store key. The store workflow's check fails if it finds the entries or permissions they need, so the store listing never shows "run at startup" or "display over other apps".
+Opening at power-on, kiosk mode and the Apps section are only in builds made without the store key, so no store listing shows "run at startup" or "display over other apps".
 
 Because the package names differ, the store build and the GitHub build install side by side, each with its own sign-ins and settings.
 

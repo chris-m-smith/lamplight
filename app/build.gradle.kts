@@ -17,16 +17,19 @@ android {
         // Stores refuse an upload whose number is not higher than the last, so store builds count up by themselves.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         versionName = "1.0"
-        // There are two kinds of build. A store build is signed with the store key and has no
-        // live TV playlists. Every other build has playlists, and carries a package name of its
-        // own so that neither store will take it as an update to the listed app.
-        val playlists = System.getenv("STORE_KEYSTORE").isNullOrEmpty()
+        // A store build is signed with the store key. Every other build is the full one: it has
+        // playlists, opening at power-on, kiosk mode and the Apps section, and carries a package
+        // name of its own so that neither store will take it as an update to the listed app.
+        val full = System.getenv("STORE_KEYSTORE").isNullOrEmpty()
+        // Live TV playlists are in the full build, and in a store build only when it is asked for.
+        // The store workflow asks for them in the Google Play bundle and not in the Amazon APK.
+        val playlists = full || System.getenv("STORE_PLAYLISTS") == "true"
         buildConfigField("boolean", "IPTV", playlists.toString())
-        // Opening at power-on and kiosk mode come with the same builds. Their manifest entries are in src/full.
-        buildConfigField("boolean", "KIOSK", playlists.toString())
-        resValue("string", "app_name", if (playlists) "Lamplight With IPTV" else "Lamplight")
+        // Opening at power-on, kiosk mode and the Apps section. Their manifest entries are in src/full.
+        buildConfigField("boolean", "KIOSK", full.toString())
+        resValue("string", "app_name", if (full) "Lamplight With IPTV" else "Lamplight")
         manifestPlaceholders["playlists"] = if (playlists) "included" else "left-out"
-        if (playlists) {
+        if (full) {
             applicationIdSuffix = ".full"
             versionNameSuffix = "-github"
         }
