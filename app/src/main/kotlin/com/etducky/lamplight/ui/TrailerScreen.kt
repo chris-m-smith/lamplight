@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
-import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -198,7 +197,8 @@ private fun trailerView(context: Context, videoId: String, bridge: TrailerBridge
         settings.mediaPlaybackRequiresUserGesture = false
         // Keys go to the screen around the page, which turns them into play, pause and skip.
         isFocusable = false
-        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // No layer type is set here. Drawing the page into a layer of its own leaves the picture
+        // black on a Fire TV, with only the sound coming through.
         setBackgroundColor(android.graphics.Color.BLACK)
         webChromeClient = WebChromeClient()
         webViewClient = TrailerLoads(bridge)
