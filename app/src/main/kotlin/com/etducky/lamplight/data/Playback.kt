@@ -31,6 +31,8 @@ data class StreamPlan(
     val local: Boolean = false,
     /** Headers a playlist channel's address asks for. A media server's sign-in headers are added by the player instead. */
     val headers: Map<String, String> = emptyMap(),
+    /** The kind of file the original is, as the server names it, such as mkv. Shown beside "Original file". */
+    val container: String? = null,
 ) {
     val playMethod: String get() = if (isTranscode) "Transcode" else "DirectStream"
 
@@ -111,16 +113,23 @@ fun planStream(
     itemId: String,
     info: PlaybackInfo,
     choice: TrackChoice = TrackChoice(),
+    deviceId: String = "",
 ): StreamPlan? {
     val source = info.mediaSources.firstOrNull { it.id == choice.version } ?: info.mediaSources.firstOrNull() ?: return null
-    val direct = source.supportsDirectStream || source.supportsDirectPlay
-    val path = if (direct) directPath(itemId, source, info.playSessionId) else source.transcodingUrl
+    // Asking for a converted stream rules the original file out, even when the server still offers it.
+    val direct = (source.supportsDirectStream || source.supportsDirectPlay) && !choice.convert
+    val path = if (direct) {
+        directPath(itemId, source, info.playSessionId)
+    } else {
+        source.transcodingUrl ?: convertedPath(itemId, source, info.playSessionId, choice, deviceId).takeIf { choice.convert }
+    }
     return path?.let {
         StreamPlan(
             itemId = itemId,
             url = absolute(baseUrl, it),
             isTranscode = !direct,
             mediaSourceId = source.id,
+            container = source.container,
             playSessionId = info.playSessionId,
             liveStreamId = source.liveStreamId,
             subtitles = externalSubtitles(baseUrl, source),
@@ -130,6 +139,32 @@ fun planStream(
             audioOrdinal = source.mediaStreams.filter { it.type == "Audio" }.indexOfFirst { it.index == choice.audioIndex },
         )
     }
+}
+
+private const val CONVERTED_AUDIO_BITRATE = 192_000
+
+/**
+ * The address of a converted stream, built here for a server that was asked to convert and offered
+ * none. It asks for H.264 video and AAC sound, which every device plays.
+ */
+private fun convertedPath(itemId: String, source: MediaSource, playSessionId: String?, choice: TrackChoice, deviceId: String): String {
+    val fields = listOf(
+        "MediaSourceId" to source.id,
+        "PlaySessionId" to playSessionId.orEmpty(),
+        "DeviceId" to deviceId,
+        "VideoCodec" to "h264",
+        "AudioCodec" to "aac",
+        "SegmentContainer" to "ts",
+        "MaxAudioChannels" to "6",
+        "VideoBitRate" to (bitrateFor(choice.maxHeight) - CONVERTED_AUDIO_BITRATE).toString(),
+        "AudioBitRate" to CONVERTED_AUDIO_BITRATE.toString(),
+    ) + listOfNotNull(
+        ("MaxWidth" to choice.maxWidth.toString()).takeIf { choice.maxHeight > 0 },
+        ("AudioStreamIndex" to choice.audioIndex.toString()).takeIf { choice.audioIndex >= 0 },
+        ("SubtitleStreamIndex" to choice.subtitleIndex.toString()).takeIf { choice.subtitleIndex >= 0 },
+        ("SubtitleMethod" to "Encode").takeIf { choice.subtitleIndex >= 0 },
+    )
+    return "/Videos/$itemId/master.m3u8?" + fields.joinToString("&") { (name, value) -> "$name=$value" }
 }
 
 private fun directPath(itemId: String, source: MediaSource, playSessionId: String?): String =

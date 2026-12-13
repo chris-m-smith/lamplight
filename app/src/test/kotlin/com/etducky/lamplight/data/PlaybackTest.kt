@@ -35,6 +35,31 @@ class PlaybackTest {
     }
 
     @Test
+    fun `a request to convert never gets the original file`() {
+        val both = MediaSource(id = "ms1", supportsDirectStream = true, supportsDirectPlay = true, directStreamUrl = "/videos/7/original.m2ts", transcodingUrl = "/videos/7/master.m3u8?x=1", container = "m2ts")
+        val offered = planStream(BASE, "7", PlaybackInfo(listOf(both), "ps1"), TrackChoice(convert = true))!!
+        assertTrue(offered.isTranscode)
+        assertEquals("$BASE/videos/7/master.m3u8?x=1", offered.url)
+        assertEquals("m2ts", offered.container)
+        assertEquals("$BASE/videos/7/original.m2ts", planStream(BASE, "7", PlaybackInfo(listOf(both), "ps1"))!!.url)
+
+        // The server offered only the original, so the address of a converted stream is built here.
+        val only = MediaSource(id = "ms1", supportsDirectPlay = true)
+        val video = bitrateFor(0) - 192_000
+        val common = "$BASE/Videos/7/master.m3u8?MediaSourceId=ms1&PlaySessionId=ps1&DeviceId=dev&VideoCodec=h264&AudioCodec=aac&SegmentContainer=ts&MaxAudioChannels=6"
+        val built = planStream(BASE, "7", PlaybackInfo(listOf(only), "ps1"), TrackChoice(convert = true), "dev")!!
+        assertTrue(built.isTranscode)
+        assertEquals("$common&VideoBitRate=$video&AudioBitRate=192000", built.url)
+        val picked = TrackChoice(audioIndex = 0, subtitleIndex = 0, convert = true, maxHeight = 720)
+        assertEquals(
+            "$BASE/Videos/7/master.m3u8?MediaSourceId=ms1&PlaySessionId=&DeviceId=&VideoCodec=h264&AudioCodec=aac&SegmentContainer=ts&MaxAudioChannels=6" +
+                "&VideoBitRate=${bitrateFor(720) - 192_000}&AudioBitRate=192000&MaxWidth=${picked.maxWidth}&AudioStreamIndex=0&SubtitleStreamIndex=0&SubtitleMethod=Encode",
+            planStream(BASE, "7", PlaybackInfo(listOf(only)), picked)!!.url,
+        )
+        assertNull(planStream(BASE, "7", PlaybackInfo(listOf(MediaSource(id = "ms1"))), TrackChoice(convert = false)))
+    }
+
+    @Test
     fun `returns null when nothing is playable`() {
         assertNull(planStream(BASE, "7", PlaybackInfo()))
         assertNull(planStream(BASE, "7", PlaybackInfo(listOf(MediaSource(id = "ms1")))))

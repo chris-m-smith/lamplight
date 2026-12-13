@@ -240,7 +240,7 @@ private fun OptionsLayer(
 private fun streamSource(plan: StreamPlan): String = when {
     plan.local -> "Playlist channel"
     plan.isTranscode -> "Converted by the server"
-    else -> "Original file"
+    else -> listOfNotNull("Original file", plan.container).joinToString(", ")
 }
 
 // A playlist channel has nothing to do with the media server: no sign-in is sent to it, and nothing about it is reported.

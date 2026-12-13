@@ -197,7 +197,7 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
             parameter("MaxStreamingBitrate", bitrateFor(choice.maxHeight))
             jsonBody(PlaybackInfoRequest(deviceProfile(codecs.video, codecs.audio, choice), audio, subtitle, version))
         }.body()
-        return planStream(session.serverUrl, itemId, info, choice)
+        return planStream(session.serverUrl, itemId, info, choice, session.deviceId)
     }
 
     /** Emby marks the intro in the item's chapters. Jellyfin keeps it in a separate list of segments. */

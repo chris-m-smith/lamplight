@@ -214,6 +214,7 @@ data class MediaSource(
     val supportsDirectStream: Boolean = false,
     val directStreamUrl: String? = null,
     val transcodingUrl: String? = null,
+    val container: String? = null,
     val liveStreamId: String? = null,
     val mediaStreams: List<MediaStream> = emptyList(),
 ) {
