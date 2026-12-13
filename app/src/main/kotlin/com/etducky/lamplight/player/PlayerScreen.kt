@@ -182,8 +182,7 @@ private fun Playback(
         player.addAnalyticsListener(decoderWatch)
         stage.show(player) { shown -> controlsShown = shown }
         stage.keys = { event ->
-            val skipOffered = intro != null && !controlsShown && !optionsOpen && player.currentPosition in intro
-            skipsIntro(event, skipOffered) { player.seekTo(intro?.last ?: 0L) } ||
+            skipsIntro(event, introOffered(intro, player.currentPosition, controlsShown, optionsOpen)) { player.skipPast(intro) } ||
                 playerKey(event, optionsOpen, controlsShown, player, onOptions = { optionsOpen = true }, onSeek = { lastSeek = it })
         }
         onDispose {
@@ -206,9 +205,7 @@ private fun Playback(
             TitleOverlay(item, streamSummary(plan, player.videoFormat, decoder, framesShown(player)), clock) { optionsOpen = true }
         }
         SeekLayer(lastSeek, controlsShown, positionText(position, player.duration), clock)
-        if (intro != null && position in intro && !controlsShown && !optionsOpen) {
-            SkipIntroButton(onSkip = { player.seekTo(intro.last) })
-        }
+        if (introOffered(intro, position, controlsShown, optionsOpen)) SkipIntroButton(onSkip = { player.skipPast(intro) })
         error?.let { Notice(it) }
         OptionsLayer(item, choice, clock, optionsOpen, controlsShown, onClose = { optionsOpen = false }, onPick = restartWith)
     }
@@ -285,6 +282,14 @@ private fun playerKey(
 }
 
 private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+
+/** Skip intro is offered while the intro plays and neither the controls nor the options are drawn over the picture. */
+private fun introOffered(intro: LongRange?, position: Long, controlsShown: Boolean, optionsOpen: Boolean): Boolean =
+    intro != null && !controlsShown && !optionsOpen && position in intro
+
+private fun Player.skipPast(intro: LongRange?) {
+    if (intro != null) seekTo(intro.last)
+}
 
 /** While Skip intro is offered, Select skips. True means the button was used. */
 private fun skipsIntro(event: KeyEvent, offered: Boolean, onSkip: () -> Unit): Boolean {
