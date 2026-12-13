@@ -282,7 +282,7 @@ private fun playerKey(
 }
 
 /** An episode's next button ends it, which leads on to the episode after. Anything else has no next button. */
-private fun nextFor(item: Item, onEnded: () -> Unit): (() -> Unit)? = onEnded.takeIf { item.ownSeriesId != null }
+private fun nextFor(item: Item, onEnded: () -> Unit): (() -> Unit)? = onEnded.takeIf { item.isEpisode }
 
 private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 
