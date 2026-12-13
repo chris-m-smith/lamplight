@@ -146,14 +146,22 @@ private suspend fun newPager(seerr: SeerrClient, filter: DiscoverFilter): Discov
     return DiscoverPager(filter) { page -> seerr.discover(filter, page, region) }
 }
 
+private fun newGrid(seerr: SeerrClient, filter: DiscoverFilter): PagedItems {
+    var pager: DiscoverPager? = null
+    return PagedItems { _, _ ->
+        val current = pager ?: newPager(seerr, filter).also { pager = it }
+        current.next()
+    }
+}
+
 @Composable
 private fun FilteredGrid(seerr: SeerrClient, filter: DiscoverFilter, open: (String) -> Unit) {
+    // Kept for the session, so coming Back from a title finds the grid as it was left: the same
+    // titles loaded, the same place in them, and the next page still to come.
+    val cache = app().screenCache
+    val cacheKey = "discoverGrid/$filter"
     val paged = remember {
-        var pager: DiscoverPager? = null
-        PagedItems { _, _ ->
-            val current = pager ?: newPager(seerr, filter).also { pager = it }
-            current.next()
-        }
+        cache.get<PagedItems>(cacheKey) ?: newGrid(seerr, filter).also { cache.put(cacheKey, it) }
     }
     PagedPosterGrid(paged, open)
 }
@@ -173,7 +181,7 @@ private fun DiscoverShelves(seerr: SeerrClient, open: (String) -> Unit) {
 
 @Composable
 private fun DiscoverResults(seerr: SeerrClient, term: String, filter: DiscoverFilter, open: (String) -> Unit) {
-    val load by rememberLoad(term, filter.onServer) { matching(seerr.search(term), filter) }
+    val load by rememberLoad(term, filter.onServer, cacheKey = "discoverSearch/$term/$filter") { matching(seerr.search(term), filter) }
     LoadView(load) { found ->
         if (found.isEmpty()) Message("Nothing found for \"$term\".") else PosterGrid(found, open)
     }
