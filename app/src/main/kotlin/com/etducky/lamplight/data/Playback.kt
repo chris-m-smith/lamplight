@@ -140,13 +140,10 @@ fun planStream(
     // So does a file the player cannot open.
     val converts = choice.convert || !codecs.direct
     conversionRefusal(source, converts)?.let { throw PlaybackRefused(it) }
-    val direct = (source.supportsDirectStream || source.supportsDirectPlay) && !converts
+    val direct = playsOriginal(source, converts)
     val built = !direct && source.transcodingUrl == null
-    val path = if (direct) {
-        directPath(itemId, source, info.playSessionId)
-    } else {
-        source.transcodingUrl ?: convertedPath(itemId, source, info.playSessionId, choice, deviceId to codecs).takeIf { converts }
-    }
+    val asked = convertedPath(itemId, source, info.playSessionId, choice, deviceId to codecs).takeIf { converts }
+    val path = if (direct) directPath(itemId, source, info.playSessionId) else source.transcodingUrl ?: asked
     return path?.let {
         StreamPlan(
             itemId = itemId,
@@ -165,6 +162,9 @@ fun planStream(
         )
     }
 }
+
+private fun playsOriginal(source: MediaSource, converts: Boolean): Boolean =
+    (source.supportsDirectStream || source.supportsDirectPlay) && !converts
 
 private const val CONVERTED_AUDIO_BITRATE = 192_000
 
