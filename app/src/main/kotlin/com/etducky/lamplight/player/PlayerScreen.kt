@@ -51,6 +51,7 @@ import androidx.tv.material3.Text
 import com.etducky.lamplight.data.DeviceCodecs
 import com.etducky.lamplight.data.ExternalSubtitle
 import com.etducky.lamplight.data.Item
+import com.etducky.lamplight.data.isEpisode
 import com.etducky.lamplight.data.PlaybackReport
 import com.etducky.lamplight.LamplightApp
 import com.etducky.lamplight.data.StreamPlan
