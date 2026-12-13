@@ -214,9 +214,9 @@ data class MediaSource(
     val supportsDirectStream: Boolean = false,
     val directStreamUrl: String? = null,
     val transcodingUrl: String? = null,
-    val container: String? = null,
     val liveStreamId: String? = null,
     val mediaStreams: List<MediaStream> = emptyList(),
+    val container: String? = null,
 ) {
     /** What to call this version in a list: its picture quality, plus its own name when that adds something. */
     val label: String
