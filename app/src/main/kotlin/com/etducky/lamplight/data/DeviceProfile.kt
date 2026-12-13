@@ -4,7 +4,52 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-private const val CONTAINERS = "mkv,mp4,m4v,mov,ts,m2ts,webm,avi"
+/** The kinds of file the player opens itself. Anything else is repackaged by the server before it is played. */
+private val PLAYER_CONTAINERS = listOf("mkv", "mp4", "m4v", "mov", "ts", "webm", "avi")
+private val CONTAINERS = PLAYER_CONTAINERS.joinToString(",")
+
+/** Other names servers use for the same kinds of file. */
+private val CONTAINER_ALIASES = listOf("matroska", "mpegts", "3gp")
+
+/** Video and audio that can be copied into a repackaged stream untouched. The first of each is what the server converts to. */
+private val STREAM_VIDEO = listOf("h264", "hevc")
+private val STREAM_AUDIO = listOf("aac", "ac3", "eac3", "mp3")
+
+/**
+ * Whether the player can open a file of this kind. A server may name several kinds at once, and one
+ * the player opens is enough. A file whose kind the server did not give is tried as it is.
+ */
+fun opensDirectly(container: String?): Boolean {
+    val kinds = container.orEmpty().lowercase().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    return kinds.isEmpty() || kinds.firstOrNull { it in PLAYER_CONTAINERS + CONTAINER_ALIASES } != null
+}
+
+/**
+ * What to tell the server for one title. Asking to convert claims no decoders, so everything is
+ * converted. A file the player cannot open keeps the device's decoders but rules the original file
+ * out, so the server repackages it and copies whatever the device can already play.
+ */
+fun codecsFor(convert: Boolean, container: String?, device: DeviceCodecs): DeviceCodecs = when {
+    convert -> DeviceCodecs.NONE
+    opensDirectly(container) -> device
+    else -> device.copy(direct = false)
+}
+
+/** The kind of file the chosen version of a title is, or of its first version when none was chosen. */
+fun Item.containerOf(version: String): String? =
+    (mediaSources.firstOrNull { it.id == version } ?: mediaSources.firstOrNull())?.container
+
+/**
+ * The codecs a converted stream may carry, as a list for the server. While the original file is
+ * still allowed this is only the first, which every device plays. Once it is ruled out, the ones
+ * the device has are added so the server can copy them and leave the quality alone.
+ */
+fun streamCodecs(wanted: List<String>, codecs: DeviceCodecs, have: Set<String>): String =
+    (listOf(wanted.first()) + wanted.filter { !codecs.direct && it in have }).distinct().joinToString(",")
+
+fun streamVideoCodecs(codecs: DeviceCodecs): String = streamCodecs(STREAM_VIDEO, codecs, codecs.video)
+
+fun streamAudioCodecs(codecs: DeviceCodecs): String = streamCodecs(STREAM_AUDIO, codecs, codecs.audio)
 
 /** Subtitle formats the player renders itself. Anything else is burned in by the server. */
 private val SUBTITLE_PROFILES = listOf(
@@ -30,27 +75,34 @@ fun pictureLimits(choice: TrackChoice): List<Pair<String, Int>> = listOfNotNull(
  * Tells the server what this device can play, so it only transcodes when it has to.
  * Codec names are Emby's (h264, hevc, eac3 and so on).
  */
-fun deviceProfile(videoCodecs: Set<String>, audioCodecs: Set<String>, choice: TrackChoice = TrackChoice()): JsonObject = JsonObject(
+fun deviceProfile(
+    videoCodecs: Set<String>,
+    audioCodecs: Set<String>,
+    choice: TrackChoice = TrackChoice(),
+    direct: Boolean = true,
+): JsonObject = profileFor(DeviceCodecs(videoCodecs, audioCodecs, direct), choice)
+
+private fun profileFor(codecs: DeviceCodecs, choice: TrackChoice): JsonObject = JsonObject(
     mapOf(
         "MaxStreamingBitrate" to JsonPrimitive(bitrateFor(choice.maxHeight)),
         "MaxStaticBitrate" to JsonPrimitive(bitrateFor(choice.maxHeight)),
         "CodecProfiles" to JsonArray(codecProfiles(pictureLimits(choice))),
-        "DirectPlayProfiles" to JsonArray(directPlayProfiles(videoCodecs, audioCodecs)),
-        "TranscodingProfiles" to JsonArray(listOf(TRANSCODING_PROFILE)),
+        "DirectPlayProfiles" to JsonArray(directPlayProfiles(codecs)),
+        "TranscodingProfiles" to JsonArray(listOf(transcodingProfile(codecs))),
         "SubtitleProfiles" to JsonArray(SUBTITLE_PROFILES.map { (format, method) -> texts("Format" to format, "Method" to method) }),
     ),
 )
 
 private fun texts(vararg fields: Pair<String, String>): JsonObject = JsonObject(fields.associate { (name, value) -> name to JsonPrimitive(value) })
 
-private val TRANSCODING_PROFILE = JsonObject(
+private fun transcodingProfile(codecs: DeviceCodecs) = JsonObject(
     texts(
         "Type" to "Video",
         "Context" to "Streaming",
         "Protocol" to "hls",
         "Container" to "ts",
-        "VideoCodec" to "h264",
-        "AudioCodec" to "aac",
+        "VideoCodec" to streamVideoCodecs(codecs),
+        "AudioCodec" to streamAudioCodecs(codecs),
         "MaxAudioChannels" to "6",
         "MinSegments" to "1",
     ) + ("BreakOnNonKeyFrames" to JsonPrimitive(true)),
@@ -67,13 +119,16 @@ private fun condition(limit: Pair<String, Int>): JsonObject = JsonObject(
         ("IsRequired" to JsonPrimitive(false)),
 )
 
-/** With no codecs to offer there is nothing the device can play directly, so the list stays empty. */
-private fun directPlayProfiles(videoCodecs: Set<String>, audioCodecs: Set<String>): List<JsonObject> =
-    listOfNotNull(videoCodecs.takeIf { it.isNotEmpty() }).map { video ->
+/**
+ * With no codecs to offer there is nothing the device can play directly, so the list stays empty.
+ * It is empty too when the original file is ruled out.
+ */
+private fun directPlayProfiles(codecs: DeviceCodecs): List<JsonObject> =
+    listOfNotNull(codecs.video.takeIf { codecs.direct && it.isNotEmpty() }).map { video ->
         texts(
             "Type" to "Video",
             "Container" to CONTAINERS,
             "VideoCodec" to video.joinToString(","),
-            "AudioCodec" to audioCodecs.joinToString(","),
+            "AudioCodec" to codecs.audio.joinToString(","),
         )
     }

@@ -35,9 +35,6 @@ data class StreamPlan(
     val container: String? = null,
 ) {
     val playMethod: String get() = if (isTranscode) "Transcode" else "DirectStream"
-
-    /** Whether asking the server to convert the stream is still an option when this one fails. */
-    val canConvert: Boolean get() = !isTranscode && !local
 }
 
 private val SUBTITLE_MIME_BY_EXTENSION = mapOf(
@@ -91,18 +88,15 @@ fun localPlan(id: String, url: String, headers: Map<String, String> = emptyMap()
 )
 
 /**
- * Whether a stream that failed is answered by asking the server to convert the title. That is tried
- * once, for an original file. A converted stream, a playlist channel, and an original file the
- * server sent again after being asked to convert have nothing further to fall back on.
+ * Whether a stream that failed is answered by asking the server to convert the title fully. That is
+ * tried once, for the original file and for a stream the server repackaged or converted on its own.
+ * A stream that was asked for as converted, and a playlist channel, have nothing further to fall back on.
  */
-fun triesConversion(plan: StreamPlan, choice: TrackChoice): Boolean = plan.canConvert && !choice.convert
+fun triesConversion(plan: StreamPlan, choice: TrackChoice): Boolean = !plan.local && !choice.convert
 
 /** What the player says when a stream fails: that a converted stream is on its way, or what went wrong. */
-fun playbackNotice(problem: String, plan: StreamPlan, choice: TrackChoice): String = when {
-    triesConversion(plan, choice) -> "The original file did not play on this device. Asking the server to convert it."
-    plan.canConvert -> "$problem The server was asked to convert this title and sent the original file again."
-    else -> problem
-}
+fun playbackNotice(problem: String, plan: StreamPlan, choice: TrackChoice): String =
+    if (triesConversion(plan, choice)) "This did not play on this device as it is. Asking the server to convert it." else problem
 
 /**
  * Picks the stream the server offered. The original file is used whenever the server
@@ -114,14 +108,17 @@ fun planStream(
     info: PlaybackInfo,
     choice: TrackChoice = TrackChoice(),
     deviceId: String = "",
+    codecs: DeviceCodecs = DeviceCodecs.NONE,
 ): StreamPlan? {
     val source = info.mediaSources.firstOrNull { it.id == choice.version } ?: info.mediaSources.firstOrNull() ?: return null
     // Asking for a converted stream rules the original file out, even when the server still offers it.
-    val direct = (source.supportsDirectStream || source.supportsDirectPlay) && !choice.convert
+    // So does a file the player cannot open.
+    val converts = choice.convert || !codecs.direct
+    val direct = (source.supportsDirectStream || source.supportsDirectPlay) && !converts
     val path = if (direct) {
         directPath(itemId, source, info.playSessionId)
     } else {
-        source.transcodingUrl ?: convertedPath(itemId, source, info.playSessionId, choice, deviceId).takeIf { choice.convert }
+        source.transcodingUrl ?: convertedPath(itemId, source, info.playSessionId, choice, deviceId to codecs).takeIf { converts }
     }
     return path?.let {
         StreamPlan(
@@ -145,15 +142,22 @@ private const val CONVERTED_AUDIO_BITRATE = 192_000
 
 /**
  * The address of a converted stream, built here for a server that was asked to convert and offered
- * none. It asks for H.264 video and AAC sound, which every device plays.
+ * none. A full conversion asks for H.264 video and AAC sound, which every device plays. A
+ * repackaged stream also names what the device already plays, so the server copies it.
  */
-private fun convertedPath(itemId: String, source: MediaSource, playSessionId: String?, choice: TrackChoice, deviceId: String): String {
+private fun convertedPath(
+    itemId: String,
+    source: MediaSource,
+    playSessionId: String?,
+    choice: TrackChoice,
+    device: Pair<String, DeviceCodecs>,
+): String {
     val fields = listOf(
         "MediaSourceId" to source.id,
         "PlaySessionId" to playSessionId.orEmpty(),
-        "DeviceId" to deviceId,
-        "VideoCodec" to "h264",
-        "AudioCodec" to "aac",
+        "DeviceId" to device.first,
+        "VideoCodec" to streamVideoCodecs(device.second),
+        "AudioCodec" to streamAudioCodecs(device.second),
         "SegmentContainer" to "ts",
         "MaxAudioChannels" to "6",
         "VideoBitRate" to (bitrateFor(choice.maxHeight) - CONVERTED_AUDIO_BITRATE).toString(),

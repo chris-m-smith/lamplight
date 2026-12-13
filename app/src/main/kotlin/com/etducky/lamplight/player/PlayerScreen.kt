@@ -78,6 +78,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import com.etducky.lamplight.data.playbackNotice
 import com.etducky.lamplight.data.triesConversion
+import com.etducky.lamplight.data.codecsFor
+import com.etducky.lamplight.data.containerOf
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -115,8 +117,9 @@ fun PlayerScreen(
     DisposableEffect(itemId) { onDispose { stage.picture = PictureFit.ORIGINAL } }
     val load by rememberLoad(itemId, picked) {
         app.playlists.stream(itemId)?.let { (channel, plan) -> PlayerData(channel, plan, null, picked) } ?: coroutineScope {
-            val codecs = if (picked.convert) DeviceCodecs.NONE else deviceCodecs(context)
             val loaded = app.api.item(itemId)
+            // A file the player cannot open is sent for repackaging from the start, with no failed attempt first.
+            val codecs = codecsFor(picked.convert, loaded.containerOf(picked.version), deviceCodecs(context))
             // Streams not picked by hand follow the viewer's default languages before the server is asked.
             val wanted = picked.withDefaults(loaded.streamsOf(picked.version), app.session.trackDefaults)
             val plan = async { app.api.playbackPlan(itemId, codecs, wanted) }
@@ -166,8 +169,8 @@ private fun Playback(
     val restartWith = { wanted: TrackChoice -> onChoice(wanted, player.currentPosition * TICKS_PER_MS) }
 
     DisposableEffect(player) {
-        // A problem with the original file is answered by switching to a converted stream at the same
-        // position. A problem with a converted stream has no further fallback, so it is shown.
+        // A problem with a stream is answered once by switching to a fully converted stream at the same
+        // position. A problem with that one has no further fallback, so it is shown.
         val listener = playerListener(plan.local, onEnded = onEnded) { problem ->
             error = playbackNotice(problem, plan, choice)
             if (triesConversion(plan, choice)) restartWith(choice.copy(convert = true))

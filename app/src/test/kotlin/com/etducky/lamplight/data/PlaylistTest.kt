@@ -190,7 +190,7 @@ class PlaylistTest {
         val plan = localPlan("iptv-4", "http://x/4.ts")
         assertEquals("http://x/4.ts", plan.url)
         assertEquals(true, plan.local)
-        assertEquals(false, plan.canConvert)
+        assertEquals(false, triesConversion(plan, TrackChoice()))
         assertEquals("DirectStream", plan.playMethod)
     }
 }

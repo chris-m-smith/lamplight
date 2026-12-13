@@ -136,7 +136,6 @@ class LogicTest {
         assertTrue(plan.subtitlesOff)
         assertFalse(plan.isTranscode)
         assertFalse(plan.local)
-        assertTrue(plan.canConvert)
         assertEquals("DirectStream", plan.playMethod)
         assertEquals(0, plan.audioOrdinal)
         assertEquals(
@@ -168,7 +167,6 @@ class LogicTest {
         val converted = planStream("http://x", "7", info)!!
         assertEquals("http://x/videos/7/master.m3u8", converted.url)
         assertTrue(converted.isTranscode)
-        assertFalse(converted.canConvert)
         assertEquals("Transcode", converted.playMethod)
         assertEquals("http://cdn/two.mkv", planStream("http://x", "7", info, TrackChoice(version = "two"))!!.url)
         assertEquals("one", planStream("http://x", "7", info, TrackChoice(version = "gone"))!!.mediaSourceId)
@@ -296,19 +294,58 @@ class LogicTest {
     }
 
     @Test
-    fun `a failed original file is converted once and a second failure is shown`() {
+    fun `a failed stream is converted once and a second failure is shown`() {
         val original = StreamPlan("i", "http://s/file", isTranscode = false, mediaSourceId = "m", playSessionId = null, liveStreamId = null, subtitles = emptyList())
-        val converted = original.copy(isTranscode = true)
+        val repackaged = original.copy(isTranscode = true)
         val channel = original.copy(local = true)
         val asked = TrackChoice(convert = true)
         assertEquals(
-            listOf(true, false, false, false),
-            listOf(triesConversion(original, TrackChoice()), triesConversion(original, asked), triesConversion(converted, asked), triesConversion(channel, TrackChoice())),
+            listOf(true, true, false, false, false),
+            listOf(
+                triesConversion(original, TrackChoice()), triesConversion(repackaged, TrackChoice()), triesConversion(original, asked),
+                triesConversion(repackaged, asked), triesConversion(channel, TrackChoice()),
+            ),
         )
-        assertEquals("The original file did not play on this device. Asking the server to convert it.", playbackNotice("Broken.", original, TrackChoice()))
-        assertEquals("Broken. The server was asked to convert this title and sent the original file again.", playbackNotice("Broken.", original, asked))
-        assertEquals("Broken.", playbackNotice("Broken.", converted, asked))
+        assertEquals("This did not play on this device as it is. Asking the server to convert it.", playbackNotice("Broken.", original, TrackChoice()))
+        assertEquals("Broken.", playbackNotice("Broken.", repackaged, asked))
         assertEquals("Broken.", playbackNotice("Broken.", channel, TrackChoice()))
+    }
+
+    @Test
+    fun `a file the player cannot open is repackaged from the start`() {
+        val opens = listOf("mkv", "MP4", "mov,mp4,m4a,3gp", "matroska,webm", "mpegts", " ts ", "avi", "m4v", "webm", null, "", " , ")
+        assertEquals(List(opens.size) { true }, opens.map { opensDirectly(it) })
+        val refused = listOf("m2ts", "wmv", "asf", "iso", "mpeg", "rm,wmv")
+        assertEquals(List(refused.size) { false }, refused.map { opensDirectly(it) })
+
+        val device = DeviceCodecs(setOf("hevc", "h264", "vp9"), setOf("eac3", "aac", "dts"))
+        assertEquals(DeviceCodecs.NONE, codecsFor(true, "mkv", device))
+        assertEquals(DeviceCodecs.NONE, codecsFor(true, "m2ts", device))
+        assertEquals(device, codecsFor(false, "mkv", device))
+        val repack = codecsFor(false, "m2ts", device)
+        assertEquals(device.copy(direct = false), repack)
+
+        assertEquals(listOf("h264", "aac"), listOf(streamVideoCodecs(device), streamAudioCodecs(device)))
+        assertEquals(listOf("h264,hevc", "aac,eac3"), listOf(streamVideoCodecs(repack), streamAudioCodecs(repack)))
+        assertEquals(listOf("h264", "aac"), listOf(streamVideoCodecs(DeviceCodecs.NONE.copy(direct = false)), streamAudioCodecs(DeviceCodecs.NONE)))
+        val only = DeviceCodecs(setOf("hevc"), setOf("mp3", "ac3"), direct = false)
+        assertEquals(listOf("h264,hevc", "aac,ac3,mp3"), listOf(streamVideoCodecs(only), streamAudioCodecs(only)))
+
+        val profile = deviceProfile(device.video, device.audio, direct = false)
+        assertTrue(profile.getValue("DirectPlayProfiles").jsonArray.isEmpty())
+        val stream = profile.getValue("TranscodingProfiles").jsonArray.single().jsonObject
+        assertEquals(listOf("h264,hevc", "aac,eac3"), listOf("VideoCodec", "AudioCodec").map { stream.getValue(it).jsonPrimitive.content })
+
+        val item = Item(mediaSources = listOf(MediaSource("one", container = "mkv"), MediaSource("two", container = "m2ts")))
+        assertEquals(listOf("m2ts", "mkv", "mkv", null), listOf(item.containerOf("two"), item.containerOf(""), item.containerOf("gone"), Item().containerOf("")))
+
+        // The server still offers the original, and it is refused. With no stream offered, one is asked for by address.
+        val source = MediaSource("ms1", supportsDirectPlay = true, directStreamUrl = "/videos/7/original.m2ts", transcodingUrl = "/videos/7/master.m3u8?x=1")
+        assertEquals("http://x/videos/7/master.m3u8?x=1", planStream("http://x", "7", PlaybackInfo(listOf(source)), TrackChoice(), "dev", repack)!!.url)
+        assertEquals("http://x/videos/7/original.m2ts", planStream("http://x", "7", PlaybackInfo(listOf(source)), TrackChoice(), "dev", device)!!.url)
+        val built = planStream("http://x", "7", PlaybackInfo(listOf(source.copy(transcodingUrl = null)), "ps"), TrackChoice(), "dev", repack)!!
+        assertTrue(built.isTranscode)
+        assertTrue("MediaSourceId=ms1&PlaySessionId=ps&DeviceId=dev&VideoCodec=h264,hevc&AudioCodec=aac,eac3&SegmentContainer=ts" in built.url)
     }
 
     @Test
