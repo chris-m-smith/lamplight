@@ -182,7 +182,9 @@ private fun Playback(
         player.addAnalyticsListener(decoderWatch)
         stage.show(player) { shown -> controlsShown = shown }
         stage.keys = { event ->
-            playerKey(event, optionsOpen, controlsShown, player, onOptions = { optionsOpen = true }, onSeek = { lastSeek = it })
+            val skipOffered = intro != null && !controlsShown && !optionsOpen && player.currentPosition in intro
+            skipsIntro(event, skipOffered) { player.seekTo(intro?.last ?: 0L) } ||
+                playerKey(event, optionsOpen, controlsShown, player, onOptions = { optionsOpen = true }, onSeek = { lastSeek = it })
         }
         onDispose {
             stage.hide()
@@ -204,8 +206,8 @@ private fun Playback(
             TitleOverlay(item, streamSummary(plan, player.videoFormat, decoder, framesShown(player)), clock) { optionsOpen = true }
         }
         SeekLayer(lastSeek, controlsShown, positionText(position, player.duration), clock)
-        if (intro != null && position in intro) {
-            SkipIntroButton(onSkip = { player.seekTo(intro.last) }, onGone = { stage.focus() })
+        if (intro != null && position in intro && !controlsShown && !optionsOpen) {
+            SkipIntroButton(onSkip = { player.seekTo(intro.last) })
         }
         error?.let { Notice(it) }
         OptionsLayer(item, choice, clock, optionsOpen, controlsShown, onClose = { optionsOpen = false }, onPick = restartWith)
@@ -280,6 +282,15 @@ private fun playerKey(
     val moved = seeks(event, controlsShown, player)
     if (moved) onSeek(event.eventTime)
     return moved
+}
+
+private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
+
+/** While Skip intro is offered, Select skips. True means the button was used. */
+private fun skipsIntro(event: KeyEvent, offered: Boolean, onSkip: () -> Unit): Boolean {
+    if (!offered || event.keyCode !in SELECT_KEYS) return false
+    if (event.action == KeyEvent.ACTION_UP) onSkip()
+    return true
 }
 
 private val BACKWARD_KEYS = setOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND)
@@ -426,12 +437,14 @@ private fun positionOf(player: Player): State<Long> = produceState(0L, player) {
     }
 }
 
-/** Takes focus while the intro plays, so one press of select skips it, then hands focus back. */
+/**
+ * Offered while the intro plays. Select skips it whatever has focus, because the remote belongs to
+ * the video underneath and never reaches a button drawn over it. A touch screen can tap it.
+ */
 @Composable
-private fun BoxScope.SkipIntroButton(onSkip: () -> Unit, onGone: () -> Unit) {
-    DisposableEffect(Unit) { onDispose { onGone() } }
-    PillButton(onClick = onSkip, modifier = Modifier.align(Alignment.BottomEnd).padding(48.dp).initialFocus()) {
-        Text("Skip intro")
+private fun BoxScope.SkipIntroButton(onSkip: () -> Unit) {
+    PillButton(onClick = onSkip, modifier = Modifier.align(Alignment.BottomEnd).padding(48.dp), primary = true) {
+        Text("Skip intro: press Select")
     }
 }
 
