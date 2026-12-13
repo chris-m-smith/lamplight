@@ -180,7 +180,7 @@ private fun Playback(
         player.addListener(listener)
         player.addListener(audioPick)
         player.addAnalyticsListener(decoderWatch)
-        stage.show(player) { shown -> controlsShown = shown }
+        stage.show(player, nextFor(item, onEnded)) { shown -> controlsShown = shown }
         stage.keys = { event ->
             skipsIntro(event, introOffered(intro, player.currentPosition, controlsShown, optionsOpen)) { player.skipPast(intro) } ||
                 playerKey(event, optionsOpen, controlsShown, player, onOptions = { optionsOpen = true }, onSeek = { lastSeek = it })
@@ -280,6 +280,9 @@ private fun playerKey(
     if (moved) onSeek(event.eventTime)
     return moved
 }
+
+/** An episode's next button ends it, which leads on to the episode after. Anything else has no next button. */
+private fun nextFor(item: Item, onEnded: () -> Unit): (() -> Unit)? = onEnded.takeIf { item.ownSeriesId != null }
 
 private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 

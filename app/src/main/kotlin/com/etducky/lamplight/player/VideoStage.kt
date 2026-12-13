@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
@@ -53,9 +54,14 @@ class VideoStage(private val view: PlayerView, private val front: View) {
         view.visibility = View.GONE
     }
 
-    fun show(player: Player, onControls: (Boolean) -> Unit) {
+    /**
+     * [onNext] is what the controls' next button does. Without it the button is left out, since a
+     * single title has nothing to move on to and the button would only sit there greyed out.
+     */
+    fun show(player: Player, onNext: (() -> Unit)?, onControls: (Boolean) -> Unit) {
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { onControls(it == View.VISIBLE) })
-        view.player = player
+        view.setShowNextButton(onNext != null)
+        view.player = if (onNext == null) player else WithNext(player, onNext)
         view.visibility = View.VISIBLE
         view.keepScreenOn = true
         showing = true
@@ -114,6 +120,18 @@ class VideoStage(private val view: PlayerView, private val front: View) {
         val children = (0 until (group?.childCount ?: 0)).flatMap { focusable(group!!.getChildAt(it)) }
         return if (root.isFocusable && root !== view && root !is DefaultTimeBar) children + root else children
     }
+}
+
+/** The same player, with the next button of the controls switched on and given something to do. */
+@OptIn(UnstableApi::class)
+private class WithNext(player: Player, private val onNext: () -> Unit) : ForwardingPlayer(player) {
+    override fun getAvailableCommands(): Player.Commands =
+        super.getAvailableCommands().buildUpon().add(Player.COMMAND_SEEK_TO_NEXT).build()
+
+    override fun isCommandAvailable(command: Int): Boolean =
+        command == Player.COMMAND_SEEK_TO_NEXT || super.isCommandAvailable(command)
+
+    override fun seekToNext() = onNext()
 }
 
 private const val FOCUS_SCALE = 1.2f
