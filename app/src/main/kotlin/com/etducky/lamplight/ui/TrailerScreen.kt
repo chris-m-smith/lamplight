@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
+import java.io.ByteArrayInputStream
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
@@ -139,16 +141,22 @@ private val PLAYER_STATES: Map<Int, String?> = mapOf(
 private class TrailerBridge(private val onEnded: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     var onFailed: (String) -> Unit = {}
-    var status by mutableStateOf<String?>("Opening the trailer.")
+    /** The last few things that happened, newest last, so one look shows how far the trailer got. */
+    val steps = mutableStateListOf("Opening the trailer.")
+
+    fun note(text: String?) {
+        if (text == null) steps.clear() else steps += text
+        while (steps.size > MAX_STEPS) steps.removeAt(0)
+    }
 
     @JavascriptInterface
     fun status(text: String) {
-        main.post { status = text }
+        main.post { note(text) }
     }
 
     @JavascriptInterface
     fun state(code: Int) {
-        main.post { if (code in PLAYER_STATES) status = PLAYER_STATES[code] }
+        main.post { if (code in PLAYER_STATES) note(PLAYER_STATES[code]) }
     }
 
     @JavascriptInterface
@@ -164,14 +172,22 @@ private class TrailerBridge(private val onEnded: () -> Unit) {
 
 /** Puts a page that could not be loaded into words, so a black screen always comes with a reason. */
 private class TrailerLoads(private val bridge: TrailerBridge) : WebViewClient() {
+    // The page's own address only says which app is asking. Nothing lives there, so anything the web
+    // view goes looking for at it, such as a page icon, is answered here with nothing.
+    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+        if (request.url.host == OWN_HOST) WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0))) else null
+
     override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-        bridge.status = "Could not load ${request.url.host}: ${error.description}"
+        if (request.url.host != OWN_HOST) bridge.note("Could not load ${request.url.host}: ${error.description}")
     }
 
     override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-        bridge.status = "${request.url.host} answered ${response.statusCode}."
+        if (request.url.host != OWN_HOST) bridge.note("${request.url.host} answered ${response.statusCode}.")
     }
 }
+
+private val OWN_HOST = TRAILER_ORIGIN.substringAfter("://")
+private const val MAX_STEPS = 5
 
 /** Null when the device has no web view to show the page in. */
 @SuppressLint("SetJavaScriptEnabled")
@@ -273,7 +289,7 @@ fun TrailerScreen(videoId: String, onDone: () -> Unit) {
         if (DeviceModes.openWeb(context, youtubeWatchAddress(videoId))) {
             onDone()
         } else {
-            bridge.status = "$reason. No app on this device can open the trailer either."
+            bridge.note("$reason. No app on this device can open the trailer either.")
         }
     }
     val view = remember(videoId) { trailerView(context, videoId, bridge) }
@@ -288,7 +304,7 @@ fun TrailerScreen(videoId: String, onDone: () -> Unit) {
             .focusRequester(focus).onPreviewKeyEvent { trailerKey(it, view, pointer) }.focusable(),
     ) {
         if (view != null) AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-        bridge.status?.let { TrailerStatus(it) }
+        if (bridge.steps.isNotEmpty()) TrailerStatus(bridge.steps.joinToString("\n"))
         pointer.at?.let { PointerDot(it) }
         TrailerHint(pointing = pointer.at != null)
     }
