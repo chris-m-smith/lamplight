@@ -47,14 +47,7 @@ private val TRAILER_KEYS: Map<Int, String> = mapOf(
     KeyEvent.KEYCODE_MEDIA_FAST_FORWARD to "skip(10)",
 )
 
-/** What to say for each state YouTube's player reports. Nothing is said while it plays. */
-private val PLAYER_STATES: Map<Int, String?> = mapOf(
-    -1 to "Waiting for YouTube to start the trailer. Press Select if it does not start.",
-    1 to null,
-    2 to "Paused.",
-    3 to "Buffering.",
-    5 to "Press Select to play.",
-)
+private const val PLAYING = 1
 
 /**
  * A YouTube trailer in YouTube's embedded player, filling the screen. Select plays and pauses, left
@@ -67,7 +60,7 @@ private val PLAYER_STATES: Map<Int, String?> = mapOf(
 class TrailerActivity : Activity() {
     private var page: WebView? = null
     private lateinit var status: TextView
-    private val steps = ArrayDeque(listOf("Opening the trailer."))
+    private val steps = ArrayDeque<String>()
     private val videoId: String get() = intent.getStringExtra(VIDEO).orEmpty()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -128,7 +121,7 @@ class TrailerActivity : Activity() {
         super.onDestroy()
     }
 
-    /** Keeps the last few things that happened, newest last. Null means the trailer is playing. */
+    /** Keeps the last few problems, newest last. Null means the trailer is playing, which clears them. */
     private fun note(text: String?) {
         if (text == null) steps.clear() else steps.addLast(text)
         while (steps.size > MAX_STEPS) steps.removeFirst()
@@ -151,7 +144,7 @@ class TrailerActivity : Activity() {
         fun status(text: String) = runOnUiThread { note(text) }
 
         @JavascriptInterface
-        fun state(code: Int) = runOnUiThread { if (code in PLAYER_STATES) note(PLAYER_STATES[code]) }
+        fun state(code: Int) = runOnUiThread { if (code == PLAYING) note(null) }
 
         @JavascriptInterface
         fun ended() = runOnUiThread { finish() }
@@ -160,7 +153,7 @@ class TrailerActivity : Activity() {
         fun failed(reason: String) = runOnUiThread { this@TrailerActivity.failed(reason) }
     }
 
-    /** Puts a page that could not be loaded into words, so a black screen always comes with a reason. */
+    /** Puts a page that could not be loaded into words. Nothing is shown while all goes well. */
     private inner class Loads : WebViewClient() {
         // The page's own address only says which app is asking. Nothing lives there, so anything the
         // web view goes looking for at it, such as a page icon, is answered here with nothing.

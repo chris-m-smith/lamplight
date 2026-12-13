@@ -24,8 +24,8 @@ fun youtubeWatchAddress(videoId: String): String = "https://www.youtube.com/watc
 
 /**
  * The page shown inside the app for a YouTube trailer. It holds YouTube's own embedded player and
- * hooks for the remote: toggle() and skip(seconds). It tells the app what the player is doing, when
- * the trailer ends, and when it cannot be shown here.
+ * hooks for the remote: toggle() and skip(seconds). It tells the app when the trailer plays, when it
+ * ends, and when something goes wrong.
  */
 fun trailerPage(videoId: String): String = TRAILER_PAGE.replace("VIDEO_ID", videoId).replace("PAGE_ORIGIN", TRAILER_ORIGIN)
 
@@ -37,13 +37,12 @@ private const val TRAILER_PAGE = """<!doctype html>
 var player, ready = false;
 function say(text) { Lamplight.status(String(text)); }
 window.onerror = function (message) { say('Page error: ' + message); };
-say('Loading the YouTube player.');
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('p', {
     width: '100%', height: '100%', videoId: 'VIDEO_ID',
     playerVars: { autoplay: 1, playsinline: 1, rel: 0, fs: 0, origin: 'PAGE_ORIGIN' },
     events: {
-      onReady: function (e) { ready = true; say('Starting the trailer.'); e.target.playVideo(); },
+      onReady: function (e) { ready = true; e.target.playVideo(); },
       onStateChange: function (e) { Lamplight.state(e.data); if (e.data === 0) Lamplight.ended(); },
       onError: function (e) { Lamplight.failed('YouTube error ' + e.data); }
     }
