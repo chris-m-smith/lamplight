@@ -24,8 +24,8 @@ fun youtubeWatchAddress(videoId: String): String = "https://www.youtube.com/watc
 
 /**
  * The page shown inside the app for a YouTube trailer. It holds YouTube's own embedded player and
- * three hooks for the remote: toggle(), skip(seconds), and calls back to the app when the trailer
- * ends or cannot be shown here.
+ * hooks for the remote: toggle() and skip(seconds). It tells the app what the player is doing, when
+ * the trailer ends, and when it cannot be shown here.
  */
 fun trailerPage(videoId: String): String = TRAILER_PAGE.replace("VIDEO_ID", videoId).replace("PAGE_ORIGIN", TRAILER_ORIGIN)
 
@@ -35,20 +35,23 @@ private const val TRAILER_PAGE = """<!doctype html>
 <body><div id="p"></div>
 <script>
 var player, ready = false;
+function say(text) { Lamplight.status(String(text)); }
+window.onerror = function (message) { say('Page error: ' + message); };
+say('Loading the YouTube player.');
 function onYouTubeIframeAPIReady() {
   player = new YT.Player('p', {
     width: '100%', height: '100%', videoId: 'VIDEO_ID',
     playerVars: { autoplay: 1, playsinline: 1, rel: 0, fs: 0, origin: 'PAGE_ORIGIN' },
     events: {
-      onReady: function (e) { ready = true; e.target.playVideo(); },
-      onStateChange: function (e) { if (e.data === 0) Lamplight.ended(); },
-      onError: function () { Lamplight.failed(); }
+      onReady: function (e) { ready = true; say('Starting the trailer.'); e.target.playVideo(); },
+      onStateChange: function (e) { Lamplight.state(e.data); if (e.data === 0) Lamplight.ended(); },
+      onError: function (e) { Lamplight.failed('YouTube error ' + e.data); }
     }
   });
 }
 function toggle() { if (ready) { if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo(); } }
 function skip(s) { if (ready) player.seekTo(Math.max(0, player.getCurrentTime() + s), true); }
-setTimeout(function () { if (!ready) Lamplight.failed(); }, 15000);
+setTimeout(function () { if (!ready) Lamplight.failed('YouTube did not answer'); }, 15000);
 </script>
 <script src="https://www.youtube.com/iframe_api"></script>
 </body></html>"""
