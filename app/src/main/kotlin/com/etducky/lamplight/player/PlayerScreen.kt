@@ -89,7 +89,7 @@ private const val POSITION_POLL_MS = 500L
 private const val SEEK_READOUT_MS = 1500L
 private const val COUNTDOWN_SECONDS = 10
 private const val ONE_SECOND_MS = 1000L
-private const val OPTIONS_HINT = "Audio track, resolution and frame rate: press Menu, or press Up once these controls have gone."
+private const val OPTIONS_HINT = "Audio track, picture size, resolution and frame rate: press Menu, or press Up once these controls have gone."
 
 private val TOP_SCRIM = Brush.verticalGradient(listOf(Ink.copy(alpha = 0.85f), Color.Transparent))
 
@@ -110,6 +110,9 @@ fun PlayerScreen(
     // play here, and when something is picked in the player's options. Either way the stream is asked for again.
     var picked by remember(itemId) { mutableStateOf(choice) }
     var startAt by rememberSaveable(itemId) { mutableLongStateOf(startTicks) }
+    val stage = LocalVideoStage.current
+    // A picture size is picked for one title. The next title starts as it was made.
+    DisposableEffect(itemId) { onDispose { stage.picture = PictureFit.ORIGINAL } }
     val load by rememberLoad(itemId, picked) {
         app.playlists.stream(itemId)?.let { (channel, plan) -> PlayerData(channel, plan, null, picked) } ?: coroutineScope {
             val codecs = if (picked.convert) DeviceCodecs.NONE else deviceCodecs(context)

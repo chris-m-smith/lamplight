@@ -112,7 +112,7 @@ An address with no port, or with port 443, is treated as https.
 **Playback**
 
 - Playback of the original file when the device can decode it, and server HLS transcoding when it cannot.
-- Options during playback: resolution, frame rate, version, audio track and subtitles. Press Menu, or press Up while the player's controls are hidden. On a touch screen there is an Options button.
+- Options during playback: picture size (original, fill, stretch, or zoom to remove black bars), resolution, frame rate, version, audio track and subtitles. Press Menu, or press Up while the player's controls are hidden. On a touch screen there is an Options button.
 - Default audio and subtitle languages, set on the Profiles screen, replace the track a file or server marks as default.
 - Back closes the player's controls or options first, and leaves the video only from a bare picture.
 - When an episode ends, the next one starts after a 10 second countdown.

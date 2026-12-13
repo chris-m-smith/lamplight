@@ -33,8 +33,8 @@ import com.etducky.lamplight.ui.ToggleChip
 private const val PANEL_ALPHA = 0.97f
 
 /**
- * Options shown over the video: the audio track, which version of the title, and limits on its
- * resolution and frame rate. Picking the option already in effect just closes the panel.
+ * Options shown over the video: the audio track, how the picture is fitted to the screen, which
+ * version of the title, and limits on its resolution and frame rate. Picking the option already in effect just closes the panel.
  */
 @Composable
 fun PlayerOptions(item: Item, choice: TrackChoice, clock: String, frameRates: Boolean, onPick: (TrackChoice) -> Unit) {
@@ -56,6 +56,7 @@ fun PlayerOptions(item: Item, choice: TrackChoice, clock: String, frameRates: Bo
             if (audio.size > 1) {
                 OptionColumn("Audio", audio.map { it.label to it.index }, choice.audioIndex) { onPick(choice.copy(audioIndex = it)) }
             }
+            OptionColumn("Picture size", PictureFit.entries.map { it.label to it }, stage.pictureShown) { stage.picture = it }
             OptionRow("Resolution", limitChoices(HEIGHT_LIMITS, "p"), choice.maxHeight) { onPick(choice.copy(maxHeight = it)) }
             if (frameRates) {
                 OptionRow("Frame rate", limitChoices(FRAME_RATE_LIMITS, " fps"), choice.maxFrameRate) {
@@ -68,7 +69,7 @@ fun PlayerOptions(item: Item, choice: TrackChoice, clock: String, frameRates: Bo
                     onPick(TrackChoice(version = it, maxHeight = choice.maxHeight, maxFrameRate = choice.maxFrameRate))
                 }
             }
-            Text("The picture restarts for a moment after a change. Default languages are set on the Profiles screen.", color = Mist)
+            Text("Picture size changes at once and lasts for this title. Other changes restart the picture for a moment. Default languages are set on the Profiles screen.", color = Mist)
         }
     }
 }

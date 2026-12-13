@@ -25,6 +25,22 @@ class VideoStage(private val view: PlayerView, private val front: View) {
     var showing by mutableStateOf(false)
         private set
 
+    /** How the picture is fitted to the screen. Changing it takes effect at once, with no restart. */
+    var picture: PictureFit = PictureFit.ORIGINAL
+        set(value) {
+            field = value
+            pictureShown = value
+            view.resizeMode = value.mode
+            view.videoSurfaceView?.apply {
+                scaleX = value.zoom
+                scaleY = value.zoom
+            }
+        }
+
+    /** The same value, readable by the interface so the options panel marks the one in effect. */
+    var pictureShown by mutableStateOf(PictureFit.ORIGINAL)
+        private set
+
     /** Sees every remote button before the player does while a video is up. True means the button was used. */
     var keys: ((KeyEvent) -> Boolean)? = null
 
