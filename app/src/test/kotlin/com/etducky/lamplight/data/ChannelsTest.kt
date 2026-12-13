@@ -4,6 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class ChannelsTest {
+    @Test
+    fun `changing channel steps through the list and wraps at both ends`() {
+        val lineup = listOf("a", "b", "c")
+        assertEquals(listOf("b", "c", "a"), lineup.map { neighbourChannel(lineup, it, 1) })
+        assertEquals(listOf("c", "a", "b"), lineup.map { neighbourChannel(lineup, it, -1) })
+        assertEquals("c", neighbourChannel(lineup, "a", 2))
+        assertEquals(listOf("y", "x"), listOf("x", "y").map { neighbourChannel(listOf("x", "y"), it, 1) })
+        assertEquals(listOf(null, null, null), listOf(neighbourChannel(lineup, "z", 1), neighbourChannel(listOf("a"), "a", 1), neighbourChannel(emptyList(), "a", -1)))
+    }
+
     private val channels = listOf(
         Item(id = "s1", name = "Local News"),
         Item(id = "p1", name = "ABC News"),

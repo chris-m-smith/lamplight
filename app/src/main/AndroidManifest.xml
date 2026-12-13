@@ -28,7 +28,10 @@
             android:name=".MainActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"
             android:exported="true"
+            android:launchMode="singleTask"
             android:screenOrientation="sensorLandscape">
+            <!-- One copy of the app at a time. Opening it again, or pressing Home while it is the
+                 home app, comes back to the copy already running. -->
             <!-- The screens are laid out for landscape. Android 16 would otherwise let large screens turn the app upright. -->
             <property
                 android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"

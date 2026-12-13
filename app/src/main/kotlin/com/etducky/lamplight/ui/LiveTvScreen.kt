@@ -144,7 +144,11 @@ fun LiveTvScreen(open: (String) -> Unit) {
                     slots = slots,
                     starred = key in favorites,
                     onStar = { star(key) },
-                    onPlay = { open(playerRoute(channel.id, 0)) },
+                    onPlay = {
+                        // The list as it stands now is what the remote steps through while a channel plays.
+                        app.channelLineup = shown.map { it.id }
+                        open(playerRoute(channel.id, 0))
+                    },
                 )
             }
         }

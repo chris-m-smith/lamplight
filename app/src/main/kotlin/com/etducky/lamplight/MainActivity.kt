@@ -1,6 +1,7 @@
 package com.etducky.lamplight
 
 import android.app.UiModeManager
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.view.ContextThemeWrapper
@@ -45,6 +46,12 @@ class MainActivity : ComponentActivity() {
                 FitToScreen(isTv) { AppTheme(videoShowing = stage.showing) { AppNav() } }
             }
         }
+    }
+
+    /** In kiosk mode the app is the home app, so the remote's Home button arrives here. It goes to the first screen. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) (application as LamplightApp).homePresses++
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =

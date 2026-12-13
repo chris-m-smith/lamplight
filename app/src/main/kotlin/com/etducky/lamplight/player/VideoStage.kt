@@ -55,13 +55,14 @@ class VideoStage(private val view: PlayerView, private val front: View) {
     }
 
     /**
-     * [onNext] is what the controls' next button does. Without it the button is left out, since a
-     * single title has nothing to move on to and the button would only sit there greyed out.
+     * [steps] says what the controls' next and previous buttons do. Without a next step the next
+     * button is left out, since a single title has nothing to move on to and the button would only
+     * sit there greyed out. Without a previous step the previous button goes back to the start.
      */
-    fun show(player: Player, onNext: (() -> Unit)?, onControls: (Boolean) -> Unit) {
+    fun show(player: Player, steps: StageSteps, onControls: (Boolean) -> Unit) {
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { onControls(it == View.VISIBLE) })
-        view.setShowNextButton(onNext != null)
-        view.player = if (onNext == null) player else WithNext(player, onNext)
+        view.setShowNextButton(steps.next != null)
+        view.player = if (steps.next == null) player else WithSteps(player, steps.next, steps.previous)
         view.visibility = View.VISIBLE
         view.keepScreenOn = true
         showing = true
@@ -122,16 +123,22 @@ class VideoStage(private val view: PlayerView, private val front: View) {
     }
 }
 
-/** The same player, with the next button of the controls switched on and given something to do. */
-@OptIn(UnstableApi::class)
-private class WithNext(player: Player, private val onNext: () -> Unit) : ForwardingPlayer(player) {
-    override fun getAvailableCommands(): Player.Commands =
-        super.getAvailableCommands().buildUpon().add(Player.COMMAND_SEEK_TO_NEXT).build()
+/** What the next and previous buttons of the controls do, when they do more than move within one title. */
+class StageSteps(val next: (() -> Unit)? = null, val previous: (() -> Unit)? = null)
 
-    override fun isCommandAvailable(command: Int): Boolean =
-        command == Player.COMMAND_SEEK_TO_NEXT || super.isCommandAvailable(command)
+/** The same player, with the next button of the controls switched on and both buttons given something to do. */
+@OptIn(UnstableApi::class)
+private class WithSteps(player: Player, private val onNext: () -> Unit, private val onPrevious: (() -> Unit)?) : ForwardingPlayer(player) {
+    private val added = listOfNotNull(Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_PREVIOUS.takeIf { onPrevious != null })
+
+    override fun getAvailableCommands(): Player.Commands =
+        super.getAvailableCommands().buildUpon().addAll(*added.toIntArray()).build()
+
+    override fun isCommandAvailable(command: Int): Boolean = command in added || super.isCommandAvailable(command)
 
     override fun seekToNext() = onNext()
+
+    override fun seekToPrevious() = onPrevious?.invoke() ?: super.seekToPrevious()
 }
 
 private const val FOCUS_SCALE = 1.2f

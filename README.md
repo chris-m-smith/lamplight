@@ -132,6 +132,7 @@ An address with no port, or with port 443, is treated as https.
 - Live TV is one menu entry, whether the channels come from the media server, from playlists or both.
 - A guide with one row per channel covering the next three hours, and the server's recordings.
 - Search channels by name, filter by group, and star channels as favorites. "Favorites only" and the chosen group are remembered.
+- While a channel plays, Left and Right change channel, as do the channel buttons on a remote that has them. The channels are stepped through in the order Live TV last listed them, so a group, a search or "Favorites only" narrows what the remote steps through.
 
 **Music**
 
@@ -186,7 +187,7 @@ Android blocks apps from opening themselves until that permission is given, and 
 
 **Kiosk mode**
 
-Kiosk mode makes Lamplight the home screen, so the Home button and power-on both land in it. It is not offered on Fire TV, which does not allow home screen replacements.
+Kiosk mode makes Lamplight the home screen, so the Home button and power-on both land in it. Pressing Home from anywhere in Lamplight returns to its first screen. It is not offered on Fire TV, which does not allow home screen replacements.
 
 1. Under "Apps", choose the other apps you still want to reach, and check that "Device settings" opens Settings.
 2. Turn on "Kiosk mode". The screen lists the home apps found on the device and the commands that switch them off.

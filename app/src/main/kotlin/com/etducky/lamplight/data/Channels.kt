@@ -35,3 +35,13 @@ fun favoriteKey(id: String, playlistAddress: String?): String = playlistAddress 
 
 /** Stars a channel, or takes the star off one that has it. */
 fun toggleFavorite(favorites: Set<String>, key: String): Set<String> = if (key in favorites) favorites - key else favorites + key
+
+/**
+ * The channel a step away from the one playing, in the order Live TV last listed them. The list
+ * wraps round at both ends. Null when the one playing is not in the list, or is the only one in it.
+ */
+fun neighbourChannel(lineup: List<String>, current: String, step: Int): String? {
+    val at = lineup.indexOf(current)
+    if (at < 0 || lineup.size < 2) return null
+    return lineup[Math.floorMod(at + step, lineup.size)]
+}

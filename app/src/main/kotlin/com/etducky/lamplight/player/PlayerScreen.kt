@@ -52,6 +52,7 @@ import com.etducky.lamplight.data.DeviceCodecs
 import com.etducky.lamplight.data.ExternalSubtitle
 import com.etducky.lamplight.data.Item
 import com.etducky.lamplight.data.isEpisode
+import com.etducky.lamplight.data.neighbourChannel
 import com.etducky.lamplight.data.PlaybackReport
 import com.etducky.lamplight.LamplightApp
 import com.etducky.lamplight.data.StreamPlan
@@ -135,7 +136,8 @@ fun PlayerScreen(
             ended -> UpNext(data.item, onPlayNext, onFinished)
             // Keyed on the choice as well, so asking again always starts a new player, even for the same stream.
             else -> key(data.plan, data.choice) {
-                Playback(data.item, data.plan, data.intro, startAt, data.choice, onEnded = { ended = true }) { wanted, positionTicks ->
+                val leave = Leave(onEnded = { ended = true }, onZap = channelZap(app.channelLineup, itemId, onPlayNext))
+                Playback(data.item, data.plan, data.intro, startAt, data.choice, leave) { wanted, positionTicks ->
                     startAt = positionTicks
                     picked = wanted
                 }
@@ -152,9 +154,10 @@ private fun Playback(
     intro: LongRange?,
     startTicks: Long,
     choice: TrackChoice,
-    onEnded: () -> Unit,
+    leave: Leave,
     onChoice: (TrackChoice, positionTicks: Long) -> Unit,
 ) {
+    val onEnded = leave.onEnded
     val app = app()
     val context = LocalContext.current
     val stage = LocalVideoStage.current
@@ -181,9 +184,10 @@ private fun Playback(
         player.addListener(listener)
         player.addListener(audioPick)
         player.addAnalyticsListener(decoderWatch)
-        stage.show(player, nextFor(item, onEnded)) { shown -> controlsShown = shown }
+        stage.show(player, stepsFor(item, leave)) { shown -> controlsShown = shown }
         stage.keys = { event ->
             skipsIntro(event, introOffered(intro, player.currentPosition, controlsShown, optionsOpen)) { player.skipPast(intro) } ||
+                zaps(event, controlsShown, optionsOpen, leave.onZap) ||
                 playerKey(event, optionsOpen, controlsShown, player, onOptions = { optionsOpen = true }, onSeek = { lastSeek = it })
         }
         onDispose {
@@ -207,6 +211,7 @@ private fun Playback(
         }
         SeekLayer(lastSeek, controlsShown, positionText(position, player.duration), clock)
         if (introOffered(intro, position, controlsShown, optionsOpen)) SkipIntroButton(onSkip = { player.skipPast(intro) })
+        ChannelBanner(item.name.takeIf { leave.onZap != null })
         error?.let { Notice(it) }
         OptionsLayer(item, choice, clock, optionsOpen, controlsShown, onClose = { optionsOpen = false }, onPick = restartWith)
     }
@@ -282,8 +287,67 @@ private fun playerKey(
     return moved
 }
 
-/** An episode's next button ends it, which leads on to the episode after. Anything else has no next button. */
-private fun nextFor(item: Item, onEnded: () -> Unit): (() -> Unit)? = onEnded.takeIf { item.isEpisode }
+/** The ways out of a title while it plays: reaching its end, and for a channel, stepping to the one before or after. */
+private class Leave(val onEnded: () -> Unit, val onZap: ((Int) -> Unit)?)
+
+/** Stepping between channels, offered when the one playing is in the list Live TV last showed and is not alone there. */
+private fun channelZap(lineup: List<String>, id: String, play: (String) -> Unit): ((Int) -> Unit)? {
+    if (neighbourChannel(lineup, id, 1) == null) return null
+    return { step -> neighbourChannel(lineup, id, step)?.let(play) }
+}
+
+/**
+ * What the next and previous buttons of the controls do. On a channel they change channel. An
+ * episode's next button ends it, which leads on to the episode after. Anything else has no next button.
+ */
+private fun stepsFor(item: Item, leave: Leave): StageSteps {
+    val zap = leave.onZap
+    return when {
+        zap != null -> StageSteps(next = { zap(1) }, previous = { zap(-1) })
+        item.isEpisode -> StageSteps(next = leave.onEnded)
+        else -> StageSteps()
+    }
+}
+
+private val NEXT_CHANNEL_KEYS = setOf(KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_MEDIA_NEXT)
+private val PREVIOUS_CHANNEL_KEYS = setOf(KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+
+/** Which way a button steps through the channels, or zero. Left and Right only count while nothing is drawn over the picture. */
+private fun channelStep(keyCode: Int, covered: Boolean): Int = when {
+    keyCode in NEXT_CHANNEL_KEYS -> 1
+    keyCode in PREVIOUS_CHANNEL_KEYS -> -1
+    covered -> 0
+    keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+    keyCode == KeyEvent.KEYCODE_DPAD_LEFT -> -1
+    else -> 0
+}
+
+/** Changes channel on the channel buttons, and on Left and Right. True means the button was used. */
+private fun zaps(event: KeyEvent, controlsShown: Boolean, optionsOpen: Boolean, onZap: ((Int) -> Unit)?): Boolean {
+    val step = channelStep(event.keyCode, controlsShown || optionsOpen)
+    if (onZap == null || step == 0) return false
+    if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) onZap(step)
+    return true
+}
+
+private const val BANNER_MS = 5000L
+
+/** Names the channel for a few seconds when it starts, with how to change it. Shown only for a channel that can be stepped from. */
+@Composable
+private fun BoxScope.ChannelBanner(name: String?) {
+    var shown by remember(name) { mutableStateOf(name != null) }
+    LaunchedEffect(name) {
+        delay(BANNER_MS)
+        shown = false
+    }
+    if (name == null || !shown) return
+    Column(
+        Modifier.align(Alignment.TopStart).padding(48.dp).background(Ink.copy(alpha = 0.9f), RoundedCornerShape(12.dp)).padding(horizontal = 24.dp, vertical = 14.dp),
+    ) {
+        Text(name, style = MaterialTheme.typography.headlineSmall)
+        if (LocalIsTv.current) Text("Left and right change the channel", color = Mist, style = MaterialTheme.typography.bodySmall)
+    }
+}
 
 private val SELECT_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER)
 

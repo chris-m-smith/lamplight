@@ -1,5 +1,8 @@
 package com.etducky.lamplight
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import android.app.Application
 import com.etducky.lamplight.data.EmbyServer
 import com.etducky.lamplight.data.MediaServer
@@ -43,6 +46,12 @@ class LamplightApp : Application() {
 
     /** The last content of each screen, shown at once on the way back while it refreshes. */
     val screenCache = ScreenCache()
+
+    /** The channels Live TV last listed, in order, so the remote can step through them while one plays. */
+    var channelLineup: List<String> = emptyList()
+
+    /** Counts presses of Home while the app is the device's home app. Each one returns to the first screen. */
+    var homePresses by mutableIntStateOf(0)
 
     /** Music keeps playing while you browse, so its player belongs to the app and not to a screen. */
     val music by lazy { MusicPlayer(this) }

@@ -3,6 +3,7 @@ package com.etducky.lamplight.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
@@ -82,6 +83,8 @@ fun AppNav() {
         app.music.stop()
         nav.restartAt(startRoute(app.session))
     }
+    val homePresses = app.homePresses
+    LaunchedEffect(homePresses) { if (homePresses > 0) nav.restartAt(startRoute(app.session)) }
     val entry by nav.currentBackStackEntryAsState()
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { app.music.pause() }
 
