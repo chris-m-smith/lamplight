@@ -43,6 +43,7 @@ import com.etducky.lamplight.data.timeLeft
 import com.etducky.lamplight.data.title
 import androidx.compose.ui.platform.LocalContext
 import com.etducky.lamplight.DeviceModes
+import com.etducky.lamplight.TrailerActivity
 import com.etducky.lamplight.data.hasTrailer
 import com.etducky.lamplight.data.trailerAction
 import kotlinx.coroutines.launch
@@ -136,15 +137,16 @@ private fun PlayButtons(item: Item, choice: TrackChoice, open: (String) -> Unit)
     }
 }
 
-/** Where a trailer plays inside the app, as a route. Null for one that has to be handed to the device. */
-private fun trailerDestination(action: TrailerAction): String? =
-    action.playItemId?.let { playerRoute(it, 0) } ?: action.embedId?.let { trailerRoute(it) }
-
+/** Plays a trailer in the app where it can, and otherwise hands its address to the device. False when nothing could show it. */
 private fun showTrailer(action: TrailerAction?, context: Context, open: (String) -> Unit): Boolean {
-    if (action == null) return false
-    val inApp = trailerDestination(action)
-    if (inApp != null) open(inApp)
-    return inApp != null || action.openUrl?.let { DeviceModes.openWeb(context, it) } == true
+    val onServer = action?.playItemId
+    val onYouTube = action?.embedId
+    when {
+        onServer != null -> open(playerRoute(onServer, 0))
+        onYouTube != null -> TrailerActivity.open(context, onYouTube)
+        else -> return action?.openUrl?.let { DeviceModes.openWeb(context, it) } == true
+    }
+    return true
 }
 
 /**

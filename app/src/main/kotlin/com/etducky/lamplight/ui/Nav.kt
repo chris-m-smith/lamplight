@@ -37,7 +37,6 @@ fun libraryRoute(id: String) = "library/$id"
 fun musicRoute(id: String) = "music/$id"
 fun albumRoute(id: String) = "album/$id"
 fun itemRoute(id: String) = "item/$id"
-fun trailerRoute(videoId: String) = "trailer/$videoId"
 fun playerRoute(id: String, startTicks: Long, choice: TrackChoice = TrackChoice()) =
     "player/$id/$startTicks/${choice.audioIndex}/${choice.subtitleIndex}/${choice.version.ifEmpty { DEFAULT_VERSION }}/${if (choice.convert) 1 else 0}"
 
@@ -103,7 +102,6 @@ fun AppNav() {
             composable("request/{type}/{tmdb}") { RememberFocus { RequestScreen(it.arg("type"), it.intArg("tmdb"), open) } }
             composable(LIVE_TV) { RememberFocus { LiveTvScreen(open) } }
             composable("item/{id}") { RememberFocus { DetailScreen(it.arg("id"), open) } }
-            composable("trailer/{video}") { entry -> FreshFocus { TrailerScreen(entry.arg("video"), onDone = { nav.popBackStack() }) } }
             composable(PLAYER) { FreshFocus { PlayerRoute(it, nav) } }
         }
         MiniPlayer(entry?.destination?.route, onOpen = { open(NOW_PLAYING) })

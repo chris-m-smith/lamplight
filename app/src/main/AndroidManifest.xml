@@ -40,5 +40,13 @@
             </intent-filter>
         </activity>
 
+        <!-- A YouTube trailer, in a screen that holds only the web view. -->
+        <activity
+            android:name=".TrailerActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
     </application>
 </manifest>
