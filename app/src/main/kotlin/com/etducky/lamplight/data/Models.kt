@@ -204,7 +204,12 @@ data class PlaybackInfoRequest(
 
 @DoNotMutate
 @Serializable
-data class PlaybackInfo(val mediaSources: List<MediaSource> = emptyList(), val playSessionId: String? = null)
+data class PlaybackInfo(
+    val mediaSources: List<MediaSource> = emptyList(),
+    val playSessionId: String? = null,
+    /** Set by the server when it will not play the title for this account at all. */
+    val errorCode: String? = null,
+)
 
 @Serializable
 data class MediaSource(
@@ -217,6 +222,8 @@ data class MediaSource(
     val liveStreamId: String? = null,
     val mediaStreams: List<MediaStream> = emptyList(),
     val container: String? = null,
+    /** False when the server will not convert or repackage this title for the signed-in account. */
+    val supportsTranscoding: Boolean = true,
 ) {
     /** What to call this version in a list: its picture quality, plus its own name when that adds something. */
     val label: String

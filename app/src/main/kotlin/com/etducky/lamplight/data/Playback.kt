@@ -33,6 +33,8 @@ data class StreamPlan(
     val headers: Map<String, String> = emptyMap(),
     /** The kind of file the original is, as the server names it, such as mkv. Shown beside "Original file". */
     val container: String? = null,
+    /** True when the server offered no converted stream and its address was put together here. */
+    val built: Boolean = false,
 ) {
     val playMethod: String get() = if (isTranscode) "Transcode" else "DirectStream"
 }
@@ -96,7 +98,30 @@ fun triesConversion(plan: StreamPlan, choice: TrackChoice): Boolean = !plan.loca
 
 /** What the player says when a stream fails: that a converted stream is on its way, or what went wrong. */
 fun playbackNotice(problem: String, plan: StreamPlan, choice: TrackChoice): String =
-    if (triesConversion(plan, choice)) "This did not play on this device as it is. Asking the server to convert it." else problem
+    if (triesConversion(plan, choice)) {
+        "This did not play on this device as it is. Asking the server to convert it."
+    } else {
+        listOf(problem, streamDetail(plan)).filter { it.isNotEmpty() }.joinToString(" ")
+    }
+
+/** What is known about a stream that failed, for working out why: the kind of file and how the stream was asked for. */
+fun streamDetail(plan: StreamPlan): String = listOfNotNull(
+    plan.container?.let { "File type: $it." },
+    "The server offered no converted stream, so Lamplight asked for one by address.".takeIf { plan.built },
+).joinToString(" ")
+
+/** Raised when the server's answer rules playback out, with a sentence that says why. */
+class PlaybackRefused(message: String) : Exception(message)
+
+/**
+ * Why a title that needs converting cannot be played, or null when it can. The server says so
+ * itself when the signed-in account is not allowed to have video converted.
+ */
+fun conversionRefusal(source: MediaSource, converts: Boolean): String? {
+    val refused = converts && source.transcodingUrl == null && !source.supportsTranscoding
+    val kind = source.container?.let { " File type: $it." }.orEmpty()
+    return "This title has to be converted to play on this device, and the server does not allow that for your account. The server's owner can turn it on for your user.$kind".takeIf { refused }
+}
 
 /**
  * Picks the stream the server offered. The original file is used whenever the server
@@ -114,7 +139,9 @@ fun planStream(
     // Asking for a converted stream rules the original file out, even when the server still offers it.
     // So does a file the player cannot open.
     val converts = choice.convert || !codecs.direct
+    conversionRefusal(source, converts)?.let { throw PlaybackRefused(it) }
     val direct = (source.supportsDirectStream || source.supportsDirectPlay) && !converts
+    val built = !direct && source.transcodingUrl == null
     val path = if (direct) {
         directPath(itemId, source, info.playSessionId)
     } else {
@@ -127,6 +154,7 @@ fun planStream(
             isTranscode = !direct,
             mediaSourceId = source.id,
             container = source.container,
+            built = built,
             playSessionId = info.playSessionId,
             liveStreamId = source.liveStreamId,
             subtitles = externalSubtitles(baseUrl, source),

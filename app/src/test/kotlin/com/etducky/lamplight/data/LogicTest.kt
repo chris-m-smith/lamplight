@@ -349,6 +349,35 @@ class LogicTest {
     }
 
     @Test
+    fun `a server that will not convert for this account is named as the reason`() {
+        val locked = MediaSource("ms1", supportsDirectPlay = true, container = "m2ts", supportsTranscoding = false)
+        val reason = "This title has to be converted to play on this device, and the server does not allow that for your account. The server's owner can turn it on for your user."
+        assertEquals("$reason File type: m2ts.", conversionRefusal(locked, true))
+        assertEquals(reason, conversionRefusal(locked.copy(container = null), true))
+        assertEquals(
+            listOf(null, null, null),
+            listOf(conversionRefusal(locked, false), conversionRefusal(locked.copy(transcodingUrl = "/t.m3u8"), true), conversionRefusal(locked.copy(supportsTranscoding = true), true)),
+        )
+        val thrown = runCatching { planStream("http://x", "7", PlaybackInfo(listOf(locked)), TrackChoice(convert = true)) }.exceptionOrNull()
+        assertEquals("$reason File type: m2ts.", (thrown as PlaybackRefused).message)
+        assertEquals("$reason File type: m2ts.", friendlyMessage(thrown))
+        val original = planStream("http://x", "7", PlaybackInfo(listOf(locked)))!!
+        assertEquals(listOf(false, false), listOf(original.isTranscode, original.built))
+
+        val open = locked.copy(supportsTranscoding = true)
+        val built = planStream("http://x", "7", PlaybackInfo(listOf(open)), TrackChoice(convert = true))!!
+        assertTrue(built.built)
+        assertFalse(planStream("http://x", "7", PlaybackInfo(listOf(open.copy(transcodingUrl = "/t.m3u8"))), TrackChoice(convert = true))!!.built)
+        assertEquals("File type: m2ts. The server offered no converted stream, so Lamplight asked for one by address.", streamDetail(built))
+        assertEquals("File type: m2ts.", streamDetail(built.copy(built = false)))
+        assertEquals("", streamDetail(built.copy(built = false, container = null)))
+        assertEquals(
+            "Broken. File type: m2ts. The server offered no converted stream, so Lamplight asked for one by address.",
+            playbackNotice("Broken.", built, TrackChoice(convert = true)),
+        )
+    }
+
+    @Test
     fun `the next episode follows the current one`() {
         val episodes = listOf(Item(id = "a"), Item(id = "b"), Item(id = "c"))
         assertEquals("b", nextAfter(episodes, "a")?.id)
