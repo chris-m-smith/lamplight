@@ -52,9 +52,12 @@ public struct HTTPResponse {
 /// Raised when a server answers with anything other than success.
 public struct HTTPStatusError: Error, Equatable {
     public let status: Int
+    /// What the server sent with the refusal, which sometimes says why.
+    public let body: Data
 
-    public init(status: Int) {
+    public init(status: Int, body: Data = Data()) {
         self.status = status
+        self.body = body
     }
 }
 

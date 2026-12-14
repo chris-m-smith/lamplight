@@ -242,6 +242,42 @@ public final class PlexServer: MediaServer {
         picture(item.art?.backdrop, size: backdropPx)
     }
 
+    public func localTrailers(itemId: String) async throws -> [Item] {
+        []
+    }
+
+    public func channels() async throws -> [Item] {
+        []
+    }
+
+    public func recordings() async throws -> [Item] {
+        []
+    }
+
+    public func programs(windowStart: String, windowEnd: String) async throws -> [Item] {
+        []
+    }
+
+    public func playbackPlan(itemId: String, codecs: DeviceCodecs, choice: TrackChoice) async throws -> StreamPlan? {
+        plexStreamPlan(baseUrl: session.serverUrl, meta: try await meta(itemId), codecs: codecs, choice: choice, session: UUID().uuidString)
+    }
+
+    public func introRange(_ item: Item) async throws -> ClosedRange<Int>? {
+        LamplightCore.introRange(item.chapters)
+    }
+
+    /// Plex takes progress as a timeline update, and a finished transcode has to be told to stop.
+    public func report(_ event: PlaybackEvent, _ report: PlaybackReport) async throws {
+        _ = try await http.send(plexRequest("/:/timeline", plexTimeline(event, report)))
+        guard event == .stopped, let transcode = report.playSessionId else { return }
+        _ = try await http.send(plexRequest("/video/:/transcode/universal/stop", ["session": transcode]))
+    }
+
+    /// The original file. Common music formats play without conversion.
+    public func audioUrl(_ track: Item) -> String {
+        session.serverUrl + (track.mediaPath ?? "")
+    }
+
     /// The server resizes pictures on request. The token rides in the address because image loads carry no headers.
     private func picture(_ path: String?, size: Int) -> String {
         guard let source = path else { return "" }

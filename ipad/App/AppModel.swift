@@ -67,10 +67,32 @@ final class AppModel {
         generation += 1
     }
 
+    /// Counts what was watched or changed, so screens underneath reload when they are returned to.
+    private(set) var changes = 0
+
     /// Marks every loaded grid as out of date, after something was watched or changed.
     func markStale() {
         for grid in browseCache.all {
             grid.stale = true
+        }
+        changes += 1
+    }
+
+    /// Sent from here because the screen that was playing is already gone.
+    func reportStopped(_ report: PlaybackReport) {
+        let api = api
+        Task {
+            _ = await quietly { try await api.report(.stopped, report) }
+            markStale()
+        }
+    }
+
+    /// Swaps the screen on top for another, so going back from the next episode returns to the episode list.
+    func replaceTop(_ route: Route) {
+        if path.isEmpty {
+            path = [route]
+        } else {
+            path[path.count - 1] = route
         }
     }
 }

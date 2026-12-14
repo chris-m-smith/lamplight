@@ -54,6 +54,8 @@ private struct RouteView: View {
             BrowseScreen(parentId: id, music: true)
         case .item(let id):
             DetailScreen(itemId: id)
+        case .player(let request):
+            PlayerScreen(request: request)
         default:
             Message(text: "This part of Lamplight for iPad is not built yet.")
         }

@@ -17,6 +17,8 @@ private struct LoadKey: Hashable {
 struct Loader<Value, Content: View>: View {
     let cacheKey: String?
     let id: AnyHashable
+    /// Words to show while the first answer is on its way. Nil shows outlines of cards instead.
+    var waiting: String?
     let load: () async throws -> Value
     @ViewBuilder let content: (Value) -> Content
 
@@ -30,6 +32,8 @@ struct Loader<Value, Content: View>: View {
                 content(value)
             } else if case .failed(let message) = state {
                 ErrorView(message: message) { attempt += 1 }
+            } else if let waiting {
+                Message(text: waiting)
             } else {
                 Skeleton()
             }

@@ -82,10 +82,26 @@ public protocol MediaServer: AnyObject {
     func setPlayed(id: String, played: Bool) async throws
     func setFavorite(id: String, favorite: Bool) async throws
 
+    /// Trailer files the server holds for a title. Servers that have no such thing return none.
+    func localTrailers(itemId: String) async throws -> [Item]
+
+    func channels() async throws -> [Item]
+    func recordings() async throws -> [Item]
+    func programs(windowStart: String, windowEnd: String) async throws -> [Item]
+
+    /// How to play the item on this device. Nil means the server offered nothing playable.
+    func playbackPlan(itemId: String, codecs: DeviceCodecs, choice: TrackChoice) async throws -> StreamPlan?
+
+    /// The intro as a range of milliseconds, when the server has marked one.
+    func introRange(_ item: Item) async throws -> ClosedRange<Int>?
+
+    func report(_ event: PlaybackEvent, _ report: PlaybackReport) async throws
+
     func posterUrl(_ item: Item) -> String
     func wideUrl(_ item: Item) -> String
     func backdropUrl(_ item: Item) -> String
     func squareUrl(_ item: Item) -> String
+    func audioUrl(_ track: Item) -> String
 }
 
 public extension MediaServer {

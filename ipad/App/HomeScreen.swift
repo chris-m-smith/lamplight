@@ -34,7 +34,7 @@ struct HomeScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Loader(cacheKey: "home", id: "home", load: { try await loadHome(model.api) }) { home in
+        Loader(cacheKey: "home", id: "home/\(model.changes)", load: { try await loadHome(model.api) }) { home in
             HomeContent(home: home)
         }
         .toolbar(.hidden, for: .navigationBar)

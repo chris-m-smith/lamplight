@@ -36,6 +36,13 @@ public func routeFor(_ item: Item) -> Route {
     return item.isFolder ? .library(item.id) : .item(item.id)
 }
 
+/// Titles from the requests server carry their kind and number in the id, as in movie/603.
+private func requestRoute(_ item: Item) -> Route {
+    let parts = item.id.split(separator: "/", omittingEmptySubsequences: false)
+    let number = parts.count > 1 ? Int(parts[1]) : nil
+    return .request(type: String(parts.first ?? ""), tmdb: number ?? 0)
+}
+
 private func collectionRoute(_ item: Item) -> Route? {
     switch item.collectionType {
     case "music": return .music(item.id)

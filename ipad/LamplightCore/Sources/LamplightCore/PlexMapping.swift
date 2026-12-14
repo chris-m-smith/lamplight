@@ -176,3 +176,106 @@ private func connectionRank(_ connection: PlexConnection) -> Int {
     if connection.relay { return 2 }
     return connection.local ? 0 : 1
 }
+
+/// Plex names for codecs that differ from the names the rest of the app uses.
+private let codecNames = ["dca": "dts", "msmpeg4v3": "mpeg4"]
+private let subtitleStreamKinds: Set<String> = ["mov_text", "tx3g"]
+
+/// Decides how to play a Plex item. The file is played as it is when the system player can open
+/// its container and decode its video and audio. Otherwise the server converts it to an HLS stream.
+func plexStreamPlan(baseUrl: String, meta: PlexMeta, codecs: DeviceCodecs, choice: TrackChoice, session: String) -> StreamPlan? {
+    let wanted = Int(choice.version) ?? 0
+    let version = wanted >= 0 && wanted < meta.media.count ? wanted : 0
+    guard version < meta.media.count, let part = meta.media[version].parts.first else { return nil }
+    let media = meta.media[version]
+    let direct = canPlayDirectly(media, codecs: codecs) && fits(media, choice: choice) && subtitleFits(part, choice: choice)
+    let audio = part.streams.filter { $0.streamType == plexAudioStream }
+    return StreamPlan(
+        itemId: meta.ratingKey,
+        url: direct ? baseUrl + part.key : baseUrl + transcodePath(ratingKey: meta.ratingKey, session: session, choice: choice, version: version),
+        isTranscode: !direct,
+        mediaSourceId: meta.ratingKey,
+        playSessionId: direct ? nil : session,
+        audioLanguage: plexLanguage(part, streamId: choice.audioIndex),
+        subtitleLanguage: plexLanguage(part, streamId: choice.subtitleIndex),
+        durationTicks: meta.duration.map { $0 * ticksPerMs },
+        subtitlesOff: choice.subtitleIndex == subtitlesOff,
+        audioOrdinal: audio.firstIndex { $0.id == choice.audioIndex } ?? -1,
+        container: media.container
+    )
+}
+
+private func canPlayDirectly(_ media: PlexMedia, codecs: DeviceCodecs) -> Bool {
+    codecs.direct
+        && playerContainers.contains((media.container ?? "").lowercased())
+        && codecs.video.contains(appCodec(media.videoCodec))
+        && codecs.audio.contains(appCodec(media.audioCodec))
+}
+
+/// A picture wider than the limit picked in the player has to be scaled down by the server.
+private func fits(_ media: PlexMedia, choice: TrackChoice) -> Bool {
+    choice.maxHeight == 0 || (media.width ?? Int.max) <= choice.maxWidth
+}
+
+/// The system player shows only the subtitles an MP4 file carries inside it. Any other picked
+/// subtitle has to be burned in by the server.
+private func subtitleFits(_ part: PlexPart, choice: TrackChoice) -> Bool {
+    guard choice.subtitleIndex >= 0, let picked = part.streams.first(where: { $0.id == choice.subtitleIndex }) else { return true }
+    return picked.key == nil && subtitleStreamKinds.contains((picked.codec ?? "").lowercased())
+}
+
+private func appCodec(_ plexCodec: String?) -> String {
+    let name = (plexCodec ?? "").lowercased()
+    return codecNames[name] ?? name
+}
+
+private func plexLanguage(_ part: PlexPart, streamId: Int) -> String? {
+    part.streams.first { streamId >= 0 && $0.id == streamId }?.languageTag
+}
+
+private let plexDefaultHeight = 1080
+private let bitsPerKilobit = 1000
+
+private func transcodePath(ratingKey: String, session: String, choice: TrackChoice, version: Int) -> String {
+    let height = choice.maxHeight > 0 ? choice.maxHeight : plexDefaultHeight
+    var parameters = [
+        "path": "/library/metadata/\(ratingKey)",
+        "mediaIndex": "\(version)",
+        "partIndex": "0",
+        "protocol": "hls",
+        "directPlay": "0",
+        "directStream": "1",
+        "fastSeek": "1",
+        "videoQuality": "100",
+        "videoResolution": "\(height * 16 / 9)x\(height)",
+        "maxVideoBitrate": "\(bitrateFor(height) / bitsPerKilobit)",
+        "location": "lan",
+        "session": session,
+    ]
+    if choice.audioIndex >= 0 {
+        parameters["audioStreamID"] = "\(choice.audioIndex)"
+    }
+    if choice.subtitleIndex >= 0 {
+        parameters["subtitleStreamID"] = "\(choice.subtitleIndex)"
+        parameters["subtitles"] = "burn"
+    }
+    return "/video/:/transcode/universal/start.m3u8?" + queryString(parameters)
+}
+
+/// A progress report as Plex's timeline reads it.
+func plexTimeline(_ event: PlaybackEvent, _ report: PlaybackReport) -> [String: String] {
+    var parameters = [
+        "identifier": plexLibrary,
+        "ratingKey": report.itemId,
+        "key": "/library/metadata/\(report.itemId)",
+        "state": timelineState(event, paused: report.isPaused),
+        "time": "\(report.positionTicks / ticksPerMs)",
+    ]
+    parameters["duration"] = report.runTimeTicks.map { "\($0 / ticksPerMs)" }
+    return parameters
+}
+
+private func timelineState(_ event: PlaybackEvent, paused: Bool) -> String {
+    if event == .stopped { return "stopped" }
+    return paused ? "paused" : "playing"
+}

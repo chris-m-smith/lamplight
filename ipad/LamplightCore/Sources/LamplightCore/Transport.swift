@@ -25,7 +25,7 @@ public final class URLSessionTransport: HTTPTransport {
         let (data, answer) = try await session.data(for: call)
         let http = answer as? HTTPURLResponse
         let status = http?.statusCode ?? 0
-        guard isSuccess(status) else { throw HTTPStatusError(status: status) }
+        guard isSuccess(status) else { throw HTTPStatusError(status: status, body: data) }
         return HTTPResponse(status: status, body: data, headers: headerText(http))
     }
 
