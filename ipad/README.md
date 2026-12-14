@@ -2,6 +2,28 @@
 
 The iPad version of Lamplight. It is a separate app written in Swift. It shares its design with the Android app in `app/` and none of its code.
 
+## What it does
+
+The same as the Android app, by touch:
+
+- Sign-in for Emby and Jellyfin by address, username and password, and for Plex by link code. Saved profiles switch without a password.
+- Home with Continue watching, Next up, suggestions and Recently added. The buttons along the top can be reordered: touch and hold one, then choose Move left or Move right.
+- Browsing and search with filter chips for type, unwatched, favorites, genre, decade and sort order.
+- Title pages with version, audio and subtitle choices, Convert on server, Watched and Favorite, a Trailer button and More like this. A show opens on the season you are in.
+- A player with skip intro, up next, and options for audio, subtitles, picture size, resolution, frame rate and version.
+- Music with a bar that stays along the bottom while you browse.
+- Discover and requests through a Seerr server.
+- Live TV from the server with a guide, favorites and channel search, and live TV playlists.
+- Playback defaults for audio and subtitle language.
+
+## What differs from the Android app
+
+- Kiosk mode, open at power-on and the Apps section depend on Android. iPadOS does not allow an app to do these, so they are left out.
+- The system player opens MP4, M4V and MOV files itself. Every other kind of file is repackaged by the server before it plays, and HEVC is asked for in MP4 segments. A stream that fails is asked for again fully converted, once.
+- Subtitles inside an MP4 file and subtitles the server sends with a converted stream are shown by the player. Any other subtitle is burned in by the server. Subtitles are picked on the title page or in the player's options.
+- There is no microphone button. The keyboard's own dictation works in every search box.
+- The buttons along the top of Home are moved from a menu, with no remote to carry them.
+
 ## Layout
 
 ```
@@ -10,13 +32,24 @@ ipad/
   App/               the SwiftUI app: screens, the player, navigation
   LamplightCore/     a Swift package with the logic and the server clients. No SwiftUI, no UIKit.
   .swiftlint.yml     the complexity gate
+  mutation_score.py  reads the mutation report and enforces the threshold
 ```
 
 Logic goes in `LamplightCore` with unit tests. Screens in `App` stay thin.
 
+## Rules
+
+The rules in the repository's `CLAUDE.md` apply here too.
+
+- **Complexity under 10.** `swiftlint lint --strict` fails on any function at 10 or above.
+- **Mutation score above 95%.** The iPad mutation tests workflow runs Muter on `LamplightCore`. `Transport.swift` is left out because it only hands requests to the system.
+
 ## Building
 
-The iPad build workflow (`.github/workflows/ipad.yml`) runs on every push that touches `ipad/`. It runs the complexity gate and the unit tests, then builds the app for the simulator. It signs nothing.
+Two workflows run on every push that touches `ipad/`. Neither signs anything.
+
+- **iPad build** (`.github/workflows/ipad.yml`): the complexity gate, the unit tests, then a build for the simulator.
+- **iPad mutation tests** (`.github/workflows/ipad-mutation.yml`): Muter, with a threshold of 95.
 
 On a Mac with Xcode:
 
@@ -35,8 +68,10 @@ open Lamplight.xcodeproj
 |---|---|---|
 | `LAMPLIGHT_PLAYLISTS` | `YES` | `NO` leaves live TV playlists out of the app. |
 
-Pass a switch to `xcodebuild` as `LAMPLIGHT_PLAYLISTS=NO`.
+Pass a switch to `xcodebuild` as `LAMPLIGHT_PLAYLISTS=NO`. Whether playlists go in a build for the App Store is the owner's decision before the first submission.
 
-## What the Android app has that this app does not
+## Not yet done
 
-Kiosk mode, open at power-on and the Apps section depend on Android. iPadOS does not allow an app to do these, so they are left out.
+- Nothing has run on a real iPad. A build that installs on one has to be signed, and signing is not set up.
+- The app icon is the Android icon enlarged from 512 pixels. A 1024 pixel original would be sharper.
+- The lock screen shows no controls for music.

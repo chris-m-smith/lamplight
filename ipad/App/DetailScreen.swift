@@ -93,6 +93,7 @@ private struct PlayButtons: View {
                 Button("Go to series") { model.open(.item(series)) }
                     .buttonStyle(PillButtonStyle())
             }
+            TrailerButton(item: item)
         }
     }
 
@@ -230,11 +231,14 @@ private struct SeriesContent: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 14) {
                     TitleBlock(title: series.name, subtitle: nil, facts: series.facts, overview: series.overview, overviewLines: 3)
-                    if let nextUp = data.nextUp {
-                        Button(nextUpLabel(nextUp)) {
-                            model.open(.player(PlayRequest(itemId: nextUp.id, startTicks: nextUp.resumeTicks)))
+                    HStack(spacing: 12) {
+                        if let nextUp = data.nextUp {
+                            Button(nextUpLabel(nextUp)) {
+                                model.open(.player(PlayRequest(itemId: nextUp.id, startTicks: nextUp.resumeTicks)))
+                            }
+                            .buttonStyle(PillButtonStyle(primary: true))
                         }
-                        .buttonStyle(PillButtonStyle(primary: true))
+                        TrailerButton(item: series)
                     }
                 }
                 .padding(.horizontal, Layout.edge)

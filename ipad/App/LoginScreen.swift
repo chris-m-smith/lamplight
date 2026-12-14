@@ -27,6 +27,10 @@ struct LoginScreen: View {
                 } else {
                     PasswordSignIn(api: model.server(kind))
                 }
+                if model.features.playlists {
+                    Button("Live TV playlists") { model.open(.playlists) }
+                        .buttonStyle(PillButtonStyle())
+                }
             }
             .padding(Layout.edge)
             .frame(maxWidth: .infinity)

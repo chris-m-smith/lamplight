@@ -8,3 +8,4 @@ cyclomatic_complexity:
 excluded:
   - LamplightCore/.build
   - Lamplight.xcodeproj
+  - build

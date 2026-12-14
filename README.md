@@ -15,6 +15,7 @@ This is an independent project. It is not affiliated with or endorsed by Emby, J
 - [This device: open at power-on, kiosk mode and Apps](#this-device-open-at-power-on-kiosk-mode-and-apps)
 - [Connecting a requests server](#connecting-a-requests-server)
 - [What differs by server](#what-differs-by-server)
+- [iPad](#ipad)
 - [Working on the code](#working-on-the-code)
 
 ## Screenshots
@@ -237,6 +238,12 @@ Jellyfin support targets 10.9 and later. Requests use the `Authorization: MediaB
 - Coming Back to a screen puts focus on the card you left. Screens redraw from their last content at once and refresh underneath.
 - A show opens on the season you are in, with a button for the next episode. In the episode row, select plays and holding select opens the episode's page.
 - Errors say what happened and offer Try again.
+
+## iPad
+
+An iPad version lives in [`ipad/`](ipad/README.md). It is a separate app written in Swift, with the same sections as the Android app: sign-in for Emby, Jellyfin and Plex, Home, browsing and search, title pages, the player and its options, music, Discover and requests, live TV from the server, live TV playlists, trailers, profiles and playback defaults.
+
+It has no kiosk mode, no open at power-on and no Apps section, because iPadOS does not allow an app to do those. It is not in the App Store yet. The iPad build workflow builds it for the simulator on every change, and nothing has been run on a real iPad so far.
 
 ## Working on the code
 

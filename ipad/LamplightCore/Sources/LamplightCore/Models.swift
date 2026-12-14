@@ -198,6 +198,8 @@ public struct Item: Equatable, Hashable, Identifiable {
     public var mediaPath: String?
     /// Set only for titles from the requests server, whose pictures are full web addresses.
     public var remoteArt: ArtPaths?
+    /// Set only for titles from the requests server: where the title stands there.
+    public var request: RequestInfo?
 
     public init() {}
 

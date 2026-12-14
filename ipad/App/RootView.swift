@@ -18,6 +18,9 @@ struct RootView: View {
                 .background(Palette.ink.ignoresSafeArea())
         }
         .id(model.generation)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MiniPlayer()
+        }
     }
 }
 
@@ -31,33 +34,82 @@ private struct StartView: View {
             HomeScreen()
         case .profiles:
             ProfilesScreen()
-        case .liveTv, .login:
+        case .liveTv:
+            LiveTvScreen()
+        case .login:
             LoginScreen()
         }
     }
 }
 
+/// Routes are drawn in three groups, so no one list of them grows long.
 private struct RouteView: View {
     let route: Route
 
     var body: some View {
         switch route {
-        case .login:
-            LoginScreen()
-        case .profiles:
-            ProfilesScreen()
-        case .browseAll:
-            BrowseScreen(parentId: nil, music: false)
+        case .browseAll, .library, .music, .album:
+            LibraryRoute(route: route)
+        case .item, .player, .request, .nowPlaying:
+            TitleRoute(route: route)
+        default:
+            PlaceRoute(route: route)
+        }
+    }
+}
+
+/// Grids and albums.
+private struct LibraryRoute: View {
+    let route: Route
+
+    var body: some View {
+        switch route {
         case .library(let id):
             BrowseScreen(parentId: id, music: false)
         case .music(let id):
             BrowseScreen(parentId: id, music: true)
+        case .album(let id):
+            AlbumScreen(albumId: id)
+        default:
+            BrowseScreen(parentId: nil, music: false)
+        }
+    }
+}
+
+/// One title: its page, its player, or its request.
+private struct TitleRoute: View {
+    let route: Route
+
+    var body: some View {
+        switch route {
         case .item(let id):
             DetailScreen(itemId: id)
         case .player(let request):
             PlayerScreen(request: request)
+        case .request(let type, let tmdb):
+            RequestScreen(mediaType: type, tmdbId: tmdb)
         default:
-            Message(text: "This part of Lamplight for iPad is not built yet.")
+            NowPlayingScreen()
+        }
+    }
+}
+
+/// The sections that are not about one title.
+private struct PlaceRoute: View {
+    let route: Route
+
+    var body: some View {
+        switch route {
+        case .profiles:
+            ProfilesScreen()
+        case .discover:
+            DiscoverScreen()
+        case .liveTv:
+            LiveTvScreen()
+        case .playlists:
+            PlaylistsScreen()
+        default:
+            LoginScreen()
         }
     }
 }

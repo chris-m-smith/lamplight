@@ -6,14 +6,17 @@ final class FakeTransport: HTTPTransport {
     var requests: [HTTPRequest] = []
     var answers: [(String, String)] = []
     var failing: [String] = []
+    var failureBody = ""
+    var headers: [(String, [String: String])] = []
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         requests.append(request)
         if failing.contains(where: { request.address.contains($0) }) {
-            throw HTTPStatusError(status: 500)
+            throw HTTPStatusError(status: 500, body: Data(failureBody.utf8))
         }
         let text = answers.first { request.address.contains($0.0) }?.1 ?? "{}"
-        return HTTPResponse(body: Data(text.utf8))
+        let sent = headers.first { request.address.contains($0.0) }?.1 ?? [:]
+        return HTTPResponse(body: Data(text.utf8), headers: sent)
     }
 
     var last: HTTPRequest {

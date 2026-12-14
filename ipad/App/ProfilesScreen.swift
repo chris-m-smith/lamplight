@@ -22,6 +22,10 @@ struct ProfilesScreen: View {
                 HStack(spacing: 12) {
                     Button("Add a server or profile") { model.open(.login) }
                         .buttonStyle(PillButtonStyle())
+                    if model.features.playlists {
+                        Button("Live TV playlists") { model.open(.playlists) }
+                            .buttonStyle(PillButtonStyle())
+                    }
                     if model.session.isLoggedIn {
                         Button("Sign out \(model.session.activeName)", action: signOut)
                             .buttonStyle(PillButtonStyle())

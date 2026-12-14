@@ -187,9 +187,7 @@ public func planStream(
     let converts = choice.convert || !device.codecs.direct
     if let refusal = conversionRefusal(source, converts: converts) { throw Failure(refusal) }
     let direct = playsOriginal(source, converts: converts)
-    let asked: String? = converts ? convertedPath(itemId: itemId, source: source, playSessionId: info.playSessionId, choice: choice, device: device) : nil
-    let offered: String? = direct ? directPath(itemId: itemId, source: source, playSessionId: info.playSessionId) : source.transcodingUrl ?? asked
-    guard let path = offered else { return nil }
+    guard let path = offeredPath(itemId: itemId, source: source, info: info, choice: choice, device: device) else { return nil }
     let audio = source.mediaStreams.filter { $0.type == "Audio" }
     return StreamPlan(
         itemId: itemId,
@@ -205,6 +203,17 @@ public func planStream(
         container: source.container,
         built: !direct && source.transcodingUrl == nil
     )
+}
+
+/// The original file's address, the server's converted stream, or one asked for by address, in that order.
+private func offeredPath(itemId: String, source: MediaSource, info: PlaybackInfo, choice: TrackChoice, device: StreamDevice) -> String? {
+    let converts = choice.convert || !device.codecs.direct
+    if playsOriginal(source, converts: converts) {
+        return directPath(itemId: itemId, source: source, playSessionId: info.playSessionId)
+    }
+    if let offered = source.transcodingUrl { return offered }
+    guard converts else { return nil }
+    return convertedPath(itemId: itemId, source: source, playSessionId: info.playSessionId, choice: choice, device: device)
 }
 
 private func playsOriginal(_ source: MediaSource, converts: Bool) -> Bool {

@@ -59,15 +59,11 @@ public final class MemoryStore: KeyValueStore {
     public init() {}
 
     public func read(_ key: String) -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        return values[key] ?? ""
+        lock.withLock { values[key] ?? "" }
     }
 
     public func write(_ key: String, _ value: String) {
-        lock.lock()
-        defer { lock.unlock() }
-        values[key] = value
+        lock.withLock { values[key] = value }
     }
 }
 

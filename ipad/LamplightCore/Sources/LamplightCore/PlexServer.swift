@@ -134,10 +134,10 @@ public final class PlexServer: MediaServer {
     }
 
     private func remember(sections: [PlexDirectory]) {
-        lock.lock()
-        defer { lock.unlock() }
-        for section in sections {
-            sectionTypes[section.key] = section.type
+        lock.withLock {
+            for section in sections {
+                sectionTypes[section.key] = section.type
+            }
         }
     }
 
@@ -146,22 +146,16 @@ public final class PlexServer: MediaServer {
         for genre in genres {
             keys[genre.title] = genre.key
         }
-        lock.lock()
-        defer { lock.unlock() }
-        genreKeys[section] = keys
+        lock.withLock { genreKeys[section] = keys }
     }
 
     private func sectionType(_ section: String) -> String? {
-        lock.lock()
-        defer { lock.unlock() }
-        return sectionTypes[section]
+        lock.withLock { sectionTypes[section] }
     }
 
     private func genreKey(section: String?, genre: String?) -> String? {
         guard let section, let genre else { return nil }
-        lock.lock()
-        defer { lock.unlock() }
-        return genreKeys[section]?[genre]
+        return lock.withLock { genreKeys[section]?[genre] }
     }
 
     /// Plex has no ready-made suggestions for a client, so this is the best-rated of what is still unwatched.

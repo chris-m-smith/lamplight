@@ -16,7 +16,6 @@ jobs:
     runs-on: macos-26-intel
     env:
       MUTATION_THRESHOLD: "95"
-      MUTATION_DEBUG: "1"
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
@@ -26,14 +25,20 @@ jobs:
           git clone --depth 1 "https://github.com/${{ github.repository }}" .
           git fetch --depth 1 origin "$GITHUB_REF"
           git checkout --detach FETCH_HEAD
+      # Muter is built from source, which takes several minutes, so the built copy is kept between runs.
+      - uses: actions/cache@v4
+        id: muter
+        with:
+          path: ~/muter
+          key: muter-17-${{ runner.os }}-${{ runner.arch }}
       - name: Tools
+        if: steps.muter.outputs.cache-hit != 'true'
         run: |
           brew install muter-mutation-testing/formulae/muter
-          muter --version
-          mkdir "$RUNNER_TEMP/scratch" && cd "$RUNNER_TEMP/scratch" && swift package init --type library > /dev/null && muter init > /dev/null 2>&1; cat muter.conf.yml || true
+          cp -RL "$(brew --prefix muter)" ~/muter
       - name: Mutation tests
         working-directory: ipad/LamplightCore
-        run: muter run --skip-coverage --format json --output "$RUNNER_TEMP/mutation.json" > "$RUNNER_TEMP/muter.log" 2>&1 || { tail -60 "$RUNNER_TEMP/muter.log"; exit 1; }
+        run: ~/muter/bin/muter run --skip-coverage --format json --output "$RUNNER_TEMP/mutation.json" > "$RUNNER_TEMP/muter.log" 2>&1 || { tail -60 "$RUNNER_TEMP/muter.log"; exit 1; }
       - name: Score
         if: always()
         run: python3 ipad/mutation_score.py "$RUNNER_TEMP/mutation.json"

@@ -116,8 +116,10 @@ extension PlexMedia {
     func toMediaSource(position: Int) -> MediaSource {
         let streams = (parts.first?.streams ?? []).compactMap { $0.toMediaStream() }
         let hasVideo = streams.map { $0.type }.contains("Video")
-        let all = hasVideo ? streams : [MediaStream(type: "Video", width: width)] + streams
-        return MediaSource(id: "\(position)", mediaStreams: all, container: container)
+        if hasVideo {
+            return MediaSource(id: "\(position)", mediaStreams: streams, container: container)
+        }
+        return MediaSource(id: "\(position)", mediaStreams: [MediaStream(type: "Video", width: width)] + streams, container: container)
     }
 }
 
@@ -192,7 +194,7 @@ func plexStreamPlan(baseUrl: String, meta: PlexMeta, codecs: DeviceCodecs, choic
     let audio = part.streams.filter { $0.streamType == plexAudioStream }
     return StreamPlan(
         itemId: meta.ratingKey,
-        url: direct ? baseUrl + part.key : baseUrl + transcodePath(ratingKey: meta.ratingKey, session: session, choice: choice, version: version),
+        url: baseUrl + plexPath(direct: direct, part: part, meta: meta, session: session, choice: choice, version: version),
         isTranscode: !direct,
         mediaSourceId: meta.ratingKey,
         playSessionId: direct ? nil : session,
@@ -203,6 +205,11 @@ func plexStreamPlan(baseUrl: String, meta: PlexMeta, codecs: DeviceCodecs, choic
         audioOrdinal: audio.firstIndex { $0.id == choice.audioIndex } ?? -1,
         container: media.container
     )
+}
+
+private func plexPath(direct: Bool, part: PlexPart, meta: PlexMeta, session: String, choice: TrackChoice, version: Int) -> String {
+    if direct { return part.key }
+    return transcodePath(ratingKey: meta.ratingKey, session: session, choice: choice, version: version)
 }
 
 private func canPlayDirectly(_ media: PlexMedia, codecs: DeviceCodecs) -> Bool {

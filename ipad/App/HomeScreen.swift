@@ -7,6 +7,7 @@ private struct HomeData {
     let latest: [Item]
     let libraries: [Item]
     let shelves: [Shelf]
+    let trending: [Item]
 
     /// What the screen is about before anything is chosen.
     var lead: Item? {
@@ -15,26 +16,34 @@ private struct HomeData {
 }
 
 /// Suggestions are extras. If a server cannot supply them the rest of Home still loads.
-private func loadHome(_ api: MediaServer) async throws -> HomeData {
+private func loadHome(_ api: MediaServer, _ seerr: SeerrClient) async throws -> HomeData {
     async let resume = api.resume()
     async let nextUp = api.nextUp()
     async let latest = api.latest()
     async let libraries = api.views()
     async let shelves = quietly { try await api.recommendations() }
+    async let trending = quietly { try await trendingOnServer(seerr) }
     return HomeData(
         resume: oneCardPerTitle(try await resume),
         nextUp: oneCardPerTitle(try await nextUp),
         latest: try await latest,
         libraries: try await libraries,
-        shelves: await shelves ?? []
+        shelves: await shelves ?? [],
+        trending: await trending ?? []
     )
+}
+
+/// What is popular right now, narrowed to what is already in the library. Empty until Discover is connected.
+private func trendingOnServer(_ seerr: SeerrClient) async throws -> [Item] {
+    guard seerr.isConnected else { return [] }
+    return matching(try await seerr.trending(), filter: DiscoverFilter(onServer: true))
 }
 
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Loader(cacheKey: "home", id: "home/\(model.changes)", load: { try await loadHome(model.api) }) { home in
+        Loader(cacheKey: "home", id: "home/\(model.changes)", load: { try await loadHome(model.api, model.seerr) }) { home in
             HomeContent(home: home)
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -57,6 +66,7 @@ private struct HomeContent: View {
                     ForEach(Array(home.shelves.enumerated()), id: \.offset) { entry in
                         ItemRow(title: entry.element.title, items: entry.element.items)
                     }
+                    ItemRow(title: "Trending, and on your server", items: home.trending)
                     ItemRow(title: "Recently added", items: home.latest)
                 }
                 .padding(.bottom, 24)
@@ -73,7 +83,7 @@ private struct TopBar: View {
     @State private var order: [String] = []
 
     private var entries: [MenuEntry] {
-        menuEntries(libraries: libraries, hasPlaylists: false)
+        menuEntries(libraries: libraries, hasPlaylists: model.playlists.hasPlaylists)
     }
 
     private var arranged: [MenuEntry] {

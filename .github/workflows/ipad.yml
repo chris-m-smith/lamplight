@@ -43,7 +43,9 @@ jobs:
         run: |
           xcodegen generate
           xcodebuild build -project Lamplight.xcodeproj -scheme Lamplight \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
             || { grep -E "error:|error :" build.log | sort -u | head -100; tail -15 build.log; exit 1; }
           tail -3 build.log
+          # The build says whether it holds live TV playlists. The default build does.
+          test "$(plutil -extract LamplightPlaylists raw build/Build/Products/Debug-iphonesimulator/Lamplight.app/Info.plist)" = "YES"

@@ -20,6 +20,10 @@ private struct PlaybackKey: Hashable {
 /// first. Streams not picked by hand follow the viewer's default languages before the server is asked.
 @MainActor
 private func loadPlayer(_ model: AppModel, itemId: String, picked: TrackChoice) async throws -> PlayerData {
+    // A playlist channel plays straight from its address, with no media server involved.
+    if let channel = try await model.playlists.stream(id: itemId) {
+        return PlayerData(item: channel.0, plan: channel.1, intro: nil, choice: picked)
+    }
     let api = model.api
     let loaded = try await api.item(id: itemId)
     let codecs = codecsFor(convert: picked.convert, container: loaded.containerOf(picked.version), device: deviceCodecs())
@@ -101,7 +105,7 @@ private struct Playback: View {
                 .ignoresSafeArea()
                 .onTapGesture { showControls(!controlsShown) }
             if controlsShown {
-                PlayerControls(item: data.item, plan: plan, player: player, onClose: { model.back() }, onOptions: { optionsOpen = true }, onNext: nextAction, onTouch: { touches += 1 })
+                PlayerControls(item: data.item, plan: plan, player: player, onClose: { model.back() }, onOptions: { optionsOpen = true }, onPrevious: previousAction, onNext: nextAction, onTouch: { touches += 1 })
             }
             if introOffered(data.intro, positionMs: player.positionMs, optionsOpen: optionsOpen) {
                 SkipIntroButton { skipIntro() }
@@ -125,12 +129,22 @@ private struct Playback: View {
         }
     }
 
-    /// An episode's next button ends it, which leads on to the episode after. Anything else has no next button.
+    /// On a channel the next and previous buttons change channel. An episode's next button ends it,
+    /// which leads on to the episode after. Anything else has neither button.
     private var nextAction: (() -> Void)? {
-        data.item.isEpisode ? onEnded : nil
+        if let channel = neighbourChannel(model.channelLineup, current: data.item.id, step: 1) {
+            return { model.replaceTop(.player(PlayRequest(itemId: channel))) }
+        }
+        return data.item.isEpisode ? onEnded : nil
+    }
+
+    private var previousAction: (() -> Void)? {
+        guard let channel = neighbourChannel(model.channelLineup, current: data.item.id, step: -1) else { return nil }
+        return { model.replaceTop(.player(PlayRequest(itemId: channel))) }
     }
 
     private func begin() {
+        model.music.stop()
         UIApplication.shared.isIdleTimerDisabled = true
         let headers = plan.local ? plan.headers : model.api.streamHeaders
         player.start(plan: plan, headers: headers, startTicks: startTicks)

@@ -11,6 +11,16 @@ final class AppModel {
     let screenCache = ScreenCache()
     let browseCache = RecentCache<BrowseQuery, PagedItems>(limit: 8)
 
+    /// The requests server, when one has been connected in the Discover section.
+    let seerr: SeerrClient
+    let playlists: PlaylistClient
+
+    /// Music keeps playing while you browse, so its player belongs to the app and not to a screen.
+    let music = MusicModel()
+
+    /// The channels Live TV last listed, in order, so the player can step through them while one plays.
+    var channelLineup: [String] = []
+
     private let emby: MediaServer
     private let jellyfin: MediaServer
     private let plex: MediaServer
@@ -29,6 +39,8 @@ final class AppModel {
         emby = EmbyServer(session: session, kind: .emby, http: http)
         jellyfin = EmbyServer(session: session, kind: .jellyfin, http: http)
         plex = PlexServer(session: session, http: http)
+        seerr = SeerrClient(session: session, http: http)
+        playlists = PlaylistClient(session: session, http: http, enabled: features.playlists)
     }
 
     /// The server the active profile is on.
@@ -46,7 +58,7 @@ final class AppModel {
     }
 
     var start: StartScreen {
-        startScreen(loggedIn: session.isLoggedIn, hasProfiles: !session.profiles.isEmpty, hasPlaylists: false)
+        startScreen(loggedIn: session.isLoggedIn, hasProfiles: !session.profiles.isEmpty, hasPlaylists: playlists.hasPlaylists)
     }
 
     func open(_ route: Route) {
@@ -63,6 +75,7 @@ final class AppModel {
     func restart() {
         browseCache.clear()
         screenCache.clear()
+        music.stop()
         path = []
         generation += 1
     }

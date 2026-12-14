@@ -32,6 +32,7 @@ public enum Route: Equatable, Hashable {
 
 /// Where a tap on a card goes. Folders and collections open as grids, and anything else opens its title page.
 public func routeFor(_ item: Item) -> Route {
+    if item.request != nil { return requestRoute(item) }
     if let special = collectionRoute(item) ?? typeRoute(item) { return special }
     return item.isFolder ? .library(item.id) : .item(item.id)
 }

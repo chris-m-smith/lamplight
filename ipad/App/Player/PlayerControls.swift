@@ -9,6 +9,7 @@ struct PlayerControls: View {
     let player: PlayerModel
     let onClose: () -> Void
     let onOptions: () -> Void
+    let onPrevious: (() -> Void)?
     let onNext: (() -> Void)?
     let onTouch: () -> Void
 
@@ -16,7 +17,7 @@ struct PlayerControls: View {
         VStack(spacing: 0) {
             TitleBar(item: item, summary: streamSummary(plan, width: player.pictureWidth, height: player.pictureHeight), player: player, onClose: onClose, onOptions: onOptions)
             Spacer()
-            TransportButtons(player: player, onNext: onNext, onTouch: onTouch)
+            TransportButtons(player: player, onPrevious: onPrevious, onNext: onNext, onTouch: onTouch)
             Spacer()
             TimeBar(player: player, onTouch: onTouch)
         }
@@ -97,16 +98,20 @@ private struct RoutePicker: UIViewRepresentable {
 
 private struct TransportButtons: View {
     let player: PlayerModel
+    let onPrevious: (() -> Void)?
     let onNext: (() -> Void)?
     let onTouch: () -> Void
 
     var body: some View {
         HStack(spacing: 56) {
+            if let onPrevious {
+                symbol("backward.end.fill", label: "Previous", action: onPrevious)
+            }
             symbol("gobackward.10", label: "Back 10 seconds") { player.seek(byMs: -buttonSeekMs) }
             symbol(player.isPlaying ? "pause.fill" : "play.fill", label: player.isPlaying ? "Pause" : "Play", size: 52) { player.togglePlay() }
             symbol("goforward.10", label: "Forward 10 seconds") { player.seek(byMs: buttonSeekMs) }
             if let onNext {
-                symbol("forward.end.fill", label: "Next episode", action: onNext)
+                symbol("forward.end.fill", label: "Next", action: onNext)
             }
         }
     }

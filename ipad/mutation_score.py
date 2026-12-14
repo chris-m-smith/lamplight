@@ -3,15 +3,13 @@ import json
 import os
 import sys
 
-KILLED = {"failed", "buildError", "runtimeError", "timeOut"}
+KILLED = {"failed", "buildError", "runtimeError", "timeout", "timeOut"}
 
 
 def main(path):
     if not os.path.exists(path):
         raise SystemExit("no report")
     report = json.load(open(path))
-    if os.environ.get("MUTATION_DEBUG"):
-        print(json.dumps(report)[:3000])
     killed = total = 0
     survivors = []
     for entry in report.get("fileReports", []):

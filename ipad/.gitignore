@@ -5,6 +5,8 @@ App/Info.plist
 .build/
 .swiftpm/
 DerivedData/
+build/
+build.log
 *.xcuserstate
 muter_logs/
 

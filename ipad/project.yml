@@ -44,6 +44,9 @@ targets:
         # Media servers are often reached by plain http on a home network.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # Music keeps playing when the app is not in front.
+        UIBackgroundModes:
+          - audio
         NSLocalNetworkUsageDescription: Lamplight connects to media servers on your network.
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
