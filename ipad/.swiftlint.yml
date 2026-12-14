@@ -1,0 +1,10 @@
+# The complexity gate. No function may reach a cyclomatic complexity of 10.
+only_rules:
+  - cyclomatic_complexity
+cyclomatic_complexity:
+  warning: 9
+  error: 9
+  ignores_case_statements: false
+excluded:
+  - LamplightCore/.build
+  - Lamplight.xcodeproj

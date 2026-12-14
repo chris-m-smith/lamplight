@@ -1,0 +1,48 @@
+name: iPad build
+
+# Builds the iPad app for the simulator and runs its unit tests. Nothing here is signed.
+on:
+  push:
+    branches: [main]
+    paths: ['ipad/**', '.github/workflows/ipad.yml']
+  pull_request:
+    paths: ['ipad/**', '.github/workflows/ipad.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ipad-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch.
+      - name: Check out
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Tools
+        run: |
+          which swiftlint || brew install swiftlint
+          which xcodegen || brew install xcodegen
+          xcodebuild -version
+          swift --version
+      - name: Complexity gate
+        working-directory: ipad
+        run: swiftlint lint --strict
+      - name: Unit tests
+        working-directory: ipad/LamplightCore
+        run: swift test
+      - name: Build for the simulator
+        working-directory: ipad
+        run: |
+          xcodegen generate
+          set -o pipefail
+          xcodebuild build -project Lamplight.xcodeproj -scheme Lamplight \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO | tail -40

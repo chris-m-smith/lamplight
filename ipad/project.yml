@@ -1,0 +1,51 @@
+# The Xcode project is made from this file by XcodeGen. It is not committed.
+#   xcodegen generate
+name: Lamplight
+options:
+  bundleIdPrefix: com.etducky
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  LamplightCore:
+    path: LamplightCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Live TV playlists. Build with LAMPLIGHT_PLAYLISTS=NO to leave them out.
+    LAMPLIGHT_PLAYLISTS: "YES"
+targets:
+  Lamplight:
+    type: application
+    platform: iOS
+    sources:
+      - App
+    dependencies:
+      - package: LamplightCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.etducky.lamplight
+        TARGETED_DEVICE_FAMILY: "2"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Lamplight
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LamplightPlaylists: $(LAMPLIGHT_PLAYLISTS)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+schemes:
+  Lamplight:
+    build:
+      targets:
+        Lamplight: all
+    run:
+      config: Debug

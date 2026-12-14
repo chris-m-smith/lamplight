@@ -4,6 +4,7 @@ name: Mutation tests
 on:
   push:
     branches: [main]
+    paths-ignore: ['ipad/**', '.github/workflows/ipad*.yml']
   workflow_dispatch:
 
 jobs:

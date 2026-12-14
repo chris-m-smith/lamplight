@@ -3,7 +3,9 @@ name: Build
 on:
   push:
     branches: [main]
+    paths-ignore: ['ipad/**', '.github/workflows/ipad*.yml']
   pull_request:
+    paths-ignore: ['ipad/**', '.github/workflows/ipad*.yml']
   workflow_dispatch:
 
 jobs:

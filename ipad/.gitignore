@@ -1,0 +1,15 @@
+# Made by XcodeGen from project.yml.
+Lamplight.xcodeproj/
+App/Info.plist
+
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+muter_logs/
+
+# Signing material never belongs in the repository.
+*.p12
+*.cer
+*.mobileprovision
+*.p8
