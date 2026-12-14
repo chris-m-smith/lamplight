@@ -37,6 +37,14 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LamplightPlaylists: $(LAMPLIGHT_PLAYLISTS)
         UILaunchScreen: {}
+        UIAppFonts:
+          - Barlow-Regular.ttf
+          - Barlow-Medium.ttf
+          - BarlowCondensed-SemiBold.ttf
+        # Media servers are often reached by plain http on a home network.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        NSLocalNetworkUsageDescription: Lamplight connects to media servers on your network.
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown

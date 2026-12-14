@@ -3,11 +3,15 @@ import SwiftUI
 
 @main
 struct LamplightApp: App {
-    private let features = Features(info: Bundle.main.infoDictionary ?? [:])
+    @State private var model = AppModel(
+        features: Features(info: Bundle.main.infoDictionary ?? [:]),
+        store: DeviceStore()
+    )
 
     var body: some Scene {
         WindowGroup {
-            RootView(features: features)
+            RootView()
+                .environment(model)
                 .preferredColorScheme(.dark)
                 .tint(Palette.lamp)
         }

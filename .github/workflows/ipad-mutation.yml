@@ -1,0 +1,46 @@
+name: iPad mutation tests
+
+# Muter mutation tests on the iPad app's logic. Runs on every push to main that touches it, and by hand.
+on:
+  push:
+    branches: [main]
+    paths: ['ipad/LamplightCore/**', '.github/workflows/ipad-mutation.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: ipad-mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    runs-on: macos-26
+    env:
+      MUTATION_THRESHOLD: "95"
+      MUTATION_DEBUG: "1"
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch.
+      - name: Check out
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Tools
+        run: |
+          brew install muter-mutation-testing/formulae/muter
+          muter --version
+          mkdir "$RUNNER_TEMP/scratch" && cd "$RUNNER_TEMP/scratch" && swift package init --type library > /dev/null && muter init > /dev/null 2>&1; cat muter.conf.yml || true
+      - name: Mutation tests
+        working-directory: ipad/LamplightCore
+        run: muter run --skip-coverage --format json --output "$RUNNER_TEMP/mutation.json" > "$RUNNER_TEMP/muter.log" 2>&1 || { tail -60 "$RUNNER_TEMP/muter.log"; exit 1; }
+      - name: Score
+        if: always()
+        run: python3 ipad/mutation_score.py "$RUNNER_TEMP/mutation.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipad-mutation-report
+          path: |
+            ${{ runner.temp }}/mutation.json
+            ${{ runner.temp }}/muter.log

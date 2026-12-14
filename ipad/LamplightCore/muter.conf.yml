@@ -1,0 +1,6 @@
+# Mutation tests for the logic. Transport.swift only hands requests to the system, so unit tests cannot reach it.
+executable: /usr/bin/swift
+arguments:
+  - test
+exclude:
+  - Sources/LamplightCore/Transport.swift
