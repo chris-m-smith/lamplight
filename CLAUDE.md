@@ -109,6 +109,18 @@ Mutation tests cover `com.etducky.lamplight.data.*`. These classes are excluded 
 4. Update `README.md` when what the app does has changed, and `PRIVACY.md` when the app contacts a new service.
 5. Push, then wait for both the Build and Mutation workflows. Report the result, and say plainly what was not run on a device.
 
+## The iPad app
+
+`ipad/` holds a separate app for iPad, written in Swift. It shares the design above and none of the code. `ipad/README.md` describes it.
+
+- `ipad/LamplightCore/` is a Swift package with the logic and the server clients, the counterpart of `data/`. It has no SwiftUI and no UIKit. `ipad/App/` holds the screens and the player.
+- The same rules apply. `swiftlint lint --strict` is the complexity gate. Muter runs the mutation tests on `LamplightCore` with a threshold of 95, and the score is read by `ipad/mutation_score.py`.
+- The iPad build and iPad mutation tests workflows run only when `ipad/` changes, and the Android workflows skip those changes. Both iPad workflows use the `macos-26-intel` runner. The mutation run takes about 45 minutes.
+- No Mac is needed to work on it, and none is available in the cloud workspace. Push and read the workflow results.
+- Rewrite a ternary as `if` and `else` when Muter reports its swapped form as surviving although a test covers both sides. Use `lock.withLock` in place of `lock()` and `unlock()`, so no line can be removed without a test failing.
+- Live TV playlists are switched off at build time with `LAMPLIGHT_PLAYLISTS=NO`. Guard anything that belongs to them with `Features.playlists`.
+- Nothing is signed yet, and nothing has run on a real iPad.
+
 ## Known gaps
 
 - Plex has no Trailer button and no up-front repackaging of files the player cannot open.
