@@ -51,6 +51,8 @@ Two workflows run on every push that touches `ipad/`. Neither signs anything.
 - **iPad build** (`.github/workflows/ipad.yml`): the complexity gate, the unit tests, then a build for the simulator.
 - **iPad mutation tests** (`.github/workflows/ipad-mutation.yml`): Muter, with a threshold of 95.
 
+A third workflow, **iPad TestFlight** (`.github/workflows/ipad-testflight.yml`), is run by hand. It signs the app with the certificate and profile held in repository secrets and uploads it to TestFlight. Its build number is the run number. Untick "Include live TV playlists" to leave playlists out of that build.
+
 On a Mac with Xcode:
 
 ```
@@ -72,6 +74,6 @@ Pass a switch to `xcodebuild` as `LAMPLIGHT_PLAYLISTS=NO`. Whether playlists go 
 
 ## Not yet done
 
-- Nothing has run on a real iPad. A build that installs on one has to be signed, and signing is not set up.
+- Nothing has run on a real iPad yet.
 - The app icon is the Android icon enlarged from 512 pixels. A 1024 pixel original would be sharper.
 - The lock screen shows no controls for music.

@@ -1,0 +1,85 @@
+name: iPad TestFlight
+
+# Builds the signed iPad app and uploads it to TestFlight. Run by hand.
+# The build number is the run number. Signing material comes from repository secrets and is never printed.
+on:
+  workflow_dispatch:
+    inputs:
+      playlists:
+        description: Include live TV playlists
+        type: boolean
+        default: true
+
+jobs:
+  testflight:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      KEYCHAIN: ${{ runner.temp }}/signing.keychain-db
+    steps:
+      # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch.
+      - name: Check out
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Tools
+        run: which xcodegen || brew install xcodegen
+      - name: Signing material
+        env:
+          CERTIFICATE_P12: ${{ secrets.IPAD_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IPAD_CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE: ${{ secrets.IPAD_PROVISIONING_PROFILE }}
+          KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+        run: |
+          set -euo pipefail
+          for name in CERTIFICATE_P12 CERTIFICATE_PASSWORD PROVISIONING_PROFILE KEY_P8 KEY_ID; do
+            test -n "${!name}" || { echo "The secret for $name is not set."; exit 1; }
+          done
+          echo "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
+          echo "$PROVISIONING_PROFILE" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          echo "$KEY_P8" | base64 --decode > "$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          keychain_password=$(uuidgen)
+          security create-keychain -p "$keychain_password" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$keychain_password" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/distribution.p12" -P "$CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN" > /dev/null
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$KEYCHAIN" > /dev/null
+          security list-keychains -d user -s "$KEYCHAIN"
+          uuid=$(security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" | plutil -extract UUID raw -)
+          for folder in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$folder"
+            cp "$RUNNER_TEMP/profile.mobileprovision" "$folder/$uuid.mobileprovision"
+          done
+      - name: Archive
+        working-directory: ipad
+        run: |
+          xcodegen generate
+          xcodebuild archive -project Lamplight.xcodeproj -scheme Lamplight -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Lamplight.xcarchive" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            LAMPLIGHT_PLAYLISTS="${{ inputs.playlists && 'YES' || 'NO' }}" > archive.log 2>&1 \
+            || { grep -E "error:|error :" archive.log | sort -u | head -60; tail -20 archive.log; exit 1; }
+          tail -2 archive.log
+          plutil -extract LamplightPlaylists raw "$RUNNER_TEMP/Lamplight.xcarchive/Products/Applications/Lamplight.app/Info.plist"
+      - name: Upload to TestFlight
+        working-directory: ipad
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: |
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Lamplight.xcarchive" \
+            -exportOptionsPlist ExportOptions.plist -exportPath "$RUNNER_TEMP/export" \
+            -authenticationKeyPath "$RUNNER_TEMP/AuthKey_$KEY_ID.p8" \
+            -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER_ID" > export.log 2>&1 \
+            || { grep -iE "error" export.log | sort -u | head -40; tail -20 export.log; exit 1; }
+          tail -3 export.log
+      - name: Remove signing material
+        if: always()
+        run: |
+          security delete-keychain "$KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP"/distribution.p12 "$RUNNER_TEMP"/profile.mobileprovision "$RUNNER_TEMP"/AuthKey_*.p8
+          rm -f "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision
