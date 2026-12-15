@@ -17,7 +17,6 @@ jobs:
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
-      KEYCHAIN: ${{ runner.temp }}/signing.keychain-db
     steps:
       # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch.
       - name: Check out
@@ -36,6 +35,8 @@ jobs:
           KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
         run: |
           set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          echo "KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
           for name in CERTIFICATE_P12 CERTIFICATE_PASSWORD PROVISIONING_PROFILE KEY_P8 KEY_ID; do
             test -n "${!name}" || { echo "The secret for $name is not set."; exit 1; }
           done
@@ -80,6 +81,6 @@ jobs:
       - name: Remove signing material
         if: always()
         run: |
-          security delete-keychain "$KEYCHAIN" || true
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
           rm -f "$RUNNER_TEMP"/distribution.p12 "$RUNNER_TEMP"/profile.mobileprovision "$RUNNER_TEMP"/AuthKey_*.p8
           rm -f "$HOME/Library/MobileDevice/Provisioning Profiles"/*.mobileprovision "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision
