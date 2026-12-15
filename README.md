@@ -141,7 +141,7 @@ An address with no port, or with port 443, is treated as https.
 
 **Discover**
 
-- Connect a Seerr requests server to see what is popular, watch what is already on your server, and request the rest. Filter chips narrow it to movies or series, to what is on your server, to a genre, or to a streaming service. Requested titles appear in the rest of the app only once they have arrived.
+- Connect a Seerr requests server to see what is popular, watch what is already on your server, and request the rest. Filter chips narrow it to movies or series, to what is on your server, to a genre, to a streaming service, or to your watchlist on the requests server. Requested titles appear in the rest of the app only once they have arrived.
 
 **Tablets and phones**
 

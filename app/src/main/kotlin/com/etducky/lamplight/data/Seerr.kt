@@ -74,22 +74,32 @@ data class DiscoverFilter(
     val onServer: Boolean = false,
     val genre: SeerrNamed? = null,
     val service: SeerrNamed? = null,
+    /** Only titles on the signed-in person's watchlist on the requests server. */
+    val watchlist: Boolean = false,
 ) {
-    val isActive: Boolean get() = mediaType != null || onServer || genre != null || service != null
+    val isActive: Boolean get() = mediaType != null || onServer || genre != null || service != null || watchlist
 
     /** Genres and services are listed per kind, so a kind is always in effect. Movies unless series is chosen. */
     val kind: String get() = mediaType ?: "movie"
 
     /** Choosing a kind again clears it. Changing kind drops the genre and service, whose ids differ by kind. */
-    fun toggleKind(type: String): DiscoverFilter = DiscoverFilter(mediaType = type.takeIf { it != mediaType }, onServer = onServer)
+    fun toggleKind(type: String): DiscoverFilter =
+        DiscoverFilter(mediaType = type.takeIf { it != mediaType }, onServer = onServer, watchlist = watchlist)
+
+    /** The watchlist comes as a plain list of titles, which cannot be narrowed by genre or service, so those are dropped. */
+    fun toggleWatchlist(): DiscoverFilter = DiscoverFilter(mediaType = mediaType, onServer = onServer, watchlist = !watchlist)
 }
 
 /** What a kind of title can be filtered by. */
 @DoNotMutate
 data class DiscoverOptions(val genres: List<SeerrNamed>, val services: List<SeerrNamed>)
 
-/** With only "on my server" chosen, everything trending is searched. Any other filter lists one kind. */
+/**
+ * The watchlist has a list of its own. Otherwise, with only "on my server" chosen, everything
+ * trending is searched, and any other filter lists one kind.
+ */
 fun discoverPath(filter: DiscoverFilter): String = when {
+    filter.watchlist -> "/discover/watchlist"
     filter.mediaType == null && filter.genre == null && filter.service == null -> "/discover/trending"
     filter.kind == "tv" -> "/discover/tv"
     else -> "/discover/movies"
@@ -104,9 +114,14 @@ fun discoverParameters(filter: DiscoverFilter, page: Int, region: String): Map<S
     }
 }
 
-/** Applies the one filter the requests server cannot: whether the title is already in the library. */
-fun matching(titles: List<SeerrTitle>, filter: DiscoverFilter): List<Item> =
-    titles.filter { !filter.onServer || it.state() == RequestState.AVAILABLE }.map { it.toItem() }
+/**
+ * Applies the filters the requests server does not: whether the title is already in the library,
+ * and for a list that mixes movies and series, such as the watchlist, which kind was chosen.
+ */
+fun matching(titles: List<SeerrTitle>, filter: DiscoverFilter): List<Item> = titles
+    .filter { !filter.onServer || it.state() == RequestState.AVAILABLE }
+    .filter { filter.mediaType == null || it.mediaType == filter.mediaType }
+    .map { it.toItem() }
 
 @DoNotMutate
 @Serializable
@@ -164,6 +179,11 @@ private data class SeerrRequest(val media: SeerrRequestMedia = SeerrRequestMedia
 @DoNotMutate
 @Serializable
 private data class SeerrRequestMedia(val tmdbId: Int = 0, val mediaType: String = "")
+
+/** The watchlist names its titles by id only. */
+@DoNotMutate
+@Serializable
+private data class SeerrWatchlist(val page: Int = 1, val totalPages: Int = 1, val results: List<SeerrRequestMedia> = emptyList())
 
 @DoNotMutate
 @Serializable
@@ -270,10 +290,26 @@ class SeerrClient(private val session: Session) {
     suspend fun upcomingMovies(): List<SeerrTitle> =
         titles("/discover/movies") { parameter("primaryReleaseDateGte", LocalDate.now().toString()) }
 
-    suspend fun discover(filter: DiscoverFilter, page: Int, region: String): SeerrPage = client.get {
-        seerr(discoverPath(filter))
-        discoverParameters(filter, page, region).forEach { (name, value) -> parameter(name, value) }
-    }.body()
+    suspend fun discover(filter: DiscoverFilter, page: Int, region: String): SeerrPage {
+        if (filter.watchlist) return watchlist(page)
+        return client.get {
+            seerr(discoverPath(filter))
+            discoverParameters(filter, page, region).forEach { (name, value) -> parameter(name, value) }
+        }.body()
+    }
+
+    /**
+     * One page of the signed-in person's watchlist. The list holds ids only, so each title is looked
+     * up, all at once. A title that can no longer be found is left out.
+     */
+    private suspend fun watchlist(page: Int): SeerrPage = coroutineScope {
+        val listed: SeerrWatchlist = client.get {
+            seerr(discoverPath(DiscoverFilter(watchlist = true)))
+            parameter("page", page)
+        }.body()
+        val titles = listed.results.distinct().map { async { runCatching { title(it.mediaType, it.tmdbId) }.getOrNull() } }.awaitAll()
+        SeerrPage(listed.page, listed.totalPages, titles.filterNotNull())
+    }
 
     /** The genres and the best-known streaming services for movies or for series. */
     suspend fun options(kind: String, region: String): DiscoverOptions {

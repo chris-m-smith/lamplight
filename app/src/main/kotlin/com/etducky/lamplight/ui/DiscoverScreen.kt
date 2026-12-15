@@ -136,8 +136,12 @@ private fun DiscoverFilterBar(seerr: SeerrClient, filter: DiscoverFilter, onChan
         item { ToggleChip("Movies", filter.mediaType == "movie") { onChange(filter.toggleKind("movie")) } }
         item { ToggleChip("Series", filter.mediaType == "tv") { onChange(filter.toggleKind("tv")) } }
         item { ToggleChip("On my server", filter.onServer) { onChange(filter.copy(onServer = !filter.onServer)) } }
-        item { PickerChip("Genre", filter.genre?.name, "Any", genres) { onChange(filter.copy(genre = it)) } }
-        item { PickerChip("Service", filter.service?.name, "Any", services) { onChange(filter.copy(service = it)) } }
+        item { ToggleChip("Watchlist", filter.watchlist) { onChange(filter.toggleWatchlist()) } }
+        // The watchlist cannot be narrowed by genre or service, so those two step aside while it is on.
+        if (!filter.watchlist) {
+            item { PickerChip("Genre", filter.genre?.name, "Any", genres) { onChange(filter.copy(genre = it)) } }
+            item { PickerChip("Service", filter.service?.name, "Any", services) { onChange(filter.copy(service = it)) } }
+        }
     }
 }
 

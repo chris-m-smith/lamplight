@@ -2,6 +2,7 @@ package com.etducky.lamplight.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiscoverTest {
@@ -95,5 +96,33 @@ class DiscoverTest {
         assertEquals("Version", MediaSource(id = "c").label)
         val plan = planStream("http://x/emby", "7", PlaybackInfo(listOf(uhd.copy(supportsDirectStream = true), hd)), TrackChoice(version = "b"))!!
         assertEquals("b", plan.mediaSourceId)
+    }
+
+    @Test
+    fun `the watchlist is a filter with a list of its own`() {
+        val on = DiscoverFilter(watchlist = true)
+        assertTrue(on.isActive)
+        assertEquals("/discover/watchlist", discoverPath(on))
+        assertEquals("/discover/watchlist", discoverPath(on.copy(mediaType = "tv")))
+        // Turning it on keeps the kind and "on my server", and drops genre and service.
+        val narrowed = DiscoverFilter(mediaType = "tv", onServer = true, genre = SeerrNamed(35, "Comedy"), service = SeerrNamed(8, "Stream"))
+        assertEquals(DiscoverFilter(mediaType = "tv", onServer = true, watchlist = true), narrowed.toggleWatchlist())
+        assertEquals(DiscoverFilter(mediaType = "tv", onServer = true), narrowed.toggleWatchlist().toggleWatchlist())
+        // Changing kind keeps the watchlist on.
+        assertEquals(DiscoverFilter(mediaType = "movie", watchlist = true), on.toggleKind("movie"))
+        assertEquals(on, on.toggleKind("movie").toggleKind("movie"))
+    }
+
+    @Test
+    fun `a mixed list is narrowed to the kind that was chosen`() {
+        val mixed = listOf(
+            SeerrTitle(id = 1, mediaType = "movie", title = "Film"),
+            SeerrTitle(id = 2, mediaType = "tv", name = "Show", mediaInfo = SeerrMediaInfo(status = 5)),
+            SeerrTitle(id = 3, mediaType = "movie", title = "Owned", mediaInfo = SeerrMediaInfo(status = 5)),
+        )
+        assertEquals(listOf("movie/1", "tv/2", "movie/3"), matching(mixed, DiscoverFilter(watchlist = true)).map { it.id })
+        assertEquals(listOf("movie/1", "movie/3"), matching(mixed, DiscoverFilter(mediaType = "movie", watchlist = true)).map { it.id })
+        assertEquals(listOf("tv/2"), matching(mixed, DiscoverFilter(mediaType = "tv", watchlist = true)).map { it.id })
+        assertEquals(listOf("movie/3"), matching(mixed, DiscoverFilter(mediaType = "movie", onServer = true, watchlist = true)).map { it.id })
     }
 }
