@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.etducky.lamplight.LamplightApp
@@ -43,12 +44,15 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private const val GUIDE_HOURS = 3L
+private const val GUIDE_REFRESH_MS = 5 * 60_000L
 private val CLOCK = DateTimeFormatter.ofPattern("h:mm a")
 
 private data class LiveTv(
@@ -79,7 +83,8 @@ private data class LiveTv(
 private suspend fun loadLiveTv(app: LamplightApp): LiveTv = coroutineScope {
     val api = app.api
     val signedIn = app.session.isLoggedIn
-    val start = Instant.now()
+    // The window starts on a whole minute, as programs do, so cells are measured in whole minutes.
+    val start = Instant.now().truncatedTo(ChronoUnit.MINUTES)
     val end = start.plus(Duration.ofHours(GUIDE_HOURS))
     val channels = async { orNone { if (signedIn) api.channels() else emptyList() } }
     val programs = async { orNone { if (signedIn) api.programs(start.toString(), end.toString()) else emptyList() } }
@@ -111,7 +116,14 @@ private suspend fun orNone(request: suspend () -> List<Item>): List<Item> = try 
 @Composable
 fun LiveTvScreen(open: (String) -> Unit) {
     val app = app()
-    val load by rememberLoad(cacheKey = "livetv") { loadLiveTv(app) }
+    // The guide is read again every few minutes while it is on screen, so it keeps up with the clock.
+    val turn by produceState(0) {
+        while (true) {
+            delay(GUIDE_REFRESH_MS)
+            value++
+        }
+    }
+    val load by rememberLoad(turn, cacheKey = "livetv") { loadLiveTv(app) }
     val session = app.session
     var filter by remember { mutableStateOf(ChannelFilter(session.liveTvGroup.ifEmpty { null }, "", session.liveTvFavoritesOnly)) }
     var favorites by remember { mutableStateOf(session.favoriteChannels) }
@@ -198,6 +210,8 @@ private fun ChannelSearch(term: String, shown: Int, all: Int, onChange: (String)
 private fun GuideHeader(tv: LiveTv, noFavorites: Boolean) {
     Column(Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Guide   ${clockTime(tv.start)} to ${clockTime(tv.end)}", style = MaterialTheme.typography.titleMedium)
+        val covered = tv.channels.filter { tv.programs[it.id].orEmpty().isNotEmpty() }.size
+        if (covered < tv.channels.size) Text("The guide has programs for $covered of ${tv.channels.size} channels.", color = Mist)
         if (noFavorites) Text("No favorite channels here yet. Turn off Favorites only, then press the star beside a channel.", color = Mist)
     }
 }

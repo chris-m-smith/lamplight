@@ -148,6 +148,26 @@ private fun channelFrom(line: String): PlaylistChannel {
     )
 }
 
+private val BRACKETED = Regex("""\([^)]*\)|\[[^\]]*]""")
+private const val NAME_KEY = "name:"
+
+/**
+ * A guide id as it is compared. Playlists and guides write the same id in different case, and a
+ * playlist can add which feed of the channel it is after an at sign, as in "News.us@East".
+ */
+fun guideKey(id: String?): String? = id?.trim()?.lowercase()?.substringBefore('@')?.takeIf { it.isNotEmpty() }
+
+/**
+ * A channel's name as it is compared, for a channel the guide knows under another id. Notes in
+ * brackets, such as "(720p)", and everything but letters and digits are set aside.
+ */
+fun nameKey(name: String?): String? =
+    name.orEmpty().replace(BRACKETED, "").lowercase().filter { it.isLetterOrDigit() }.takeIf { it.isNotEmpty() }?.let { NAME_KEY + it }
+
+/** Everything the channels can be found under in a guide: their ids and their names. */
+fun guideKeys(channels: List<PlaylistChannel>): Set<String> =
+    channels.flatMap { listOfNotNull(guideKey(it.guideId), nameKey(it.name)) }.toSet()
+
 /** XMLTV writes times as 20261210190000 +0100. A time with no offset is taken as UTC. */
 fun parseXmltvTime(text: String?): Instant? {
     val trimmed = text?.trim().orEmpty()
@@ -157,7 +177,9 @@ fun parseXmltvTime(text: String?): Instant? {
 
 /**
  * Reads the programmes for the [wanted] channels that fall inside the window out of an XMLTV guide.
- * The file is read as it arrives and never held whole, because guides run to tens of megabytes.
+ * [wanted] holds the keys from [guideKeys]. A guide channel is matched by its id, or else by a name
+ * the guide gives it. The file is read as it arrives and never held whole, because guides run to
+ * tens of megabytes.
  */
 fun parseXmltv(stream: InputStream, wanted: Set<String>, from: Instant, to: Instant): List<GuideEntry> {
     val reader = GuideReader(wanted, from, to)
@@ -167,33 +189,40 @@ fun parseXmltv(stream: InputStream, wanted: Set<String>, from: Instant, to: Inst
 
 private class GuideReader(private val wanted: Set<String>, private val from: Instant, private val to: Instant) : DefaultHandler() {
     val entries = mutableListOf<GuideEntry>()
+
+    /** Guide channels that are wanted by name and not by id, each with the name key it is wanted under. */
+    private val byName = HashMap<String, String>()
+    private var channel: String? = null
     private var current: GuideEntry? = null
-    private var inTitle = false
-    private val title = StringBuilder()
+    private var reading = false
+    private val text = StringBuilder()
 
     /** Guides name a DTD the parser would otherwise try to fetch. Nothing outside the file is read. */
     override fun resolveEntity(publicId: String?, systemId: String?) = InputSource(StringReader(""))
 
     override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes) {
         when (qName) {
+            "channel" -> channel = guideKey(attributes.getValue("id"))
+            "display-name" -> read(channel != null)
             "programme" -> current = entryFrom(attributes)
-            "title" -> {
-                inTitle = current?.title?.isEmpty() == true
-                title.setLength(0)
-            }
+            "title" -> read(current?.title?.isEmpty() == true)
         }
     }
 
+    private fun read(wantedNow: Boolean) {
+        reading = wantedNow
+        text.setLength(0)
+    }
+
     override fun characters(ch: CharArray, start: Int, length: Int) {
-        if (inTitle) title.append(ch, start, length)
+        if (reading) text.append(ch, start, length)
     }
 
     override fun endElement(uri: String?, localName: String?, qName: String?) {
         when (qName) {
-            "title" -> {
-                if (inTitle) current = current?.copy(title = title.toString().trim())
-                inTitle = false
-            }
+            "display-name" -> named()
+            "channel" -> channel = null
+            "title" -> titled()
             "programme" -> {
                 current?.let(entries::add)
                 current = null
@@ -201,8 +230,26 @@ private class GuideReader(private val wanted: Set<String>, private val from: Ins
         }
     }
 
+    /** A guide channel can carry several names. The first one a playlist channel goes by is kept. */
+    private fun named() {
+        val key = nameKey(text.toString())?.takeIf { reading && it in wanted }
+        val id = channel
+        if (key != null && id != null) byName.putIfAbsent(id, key)
+        reading = false
+    }
+
+    private fun titled() {
+        if (reading) current = current?.copy(title = text.toString().trim())
+        reading = false
+    }
+
+    private fun keyFor(id: String?): String? {
+        val key = guideKey(id) ?: return null
+        return key.takeIf { it in wanted } ?: byName[key]
+    }
+
     private fun entryFrom(attributes: Attributes): GuideEntry? {
-        val channel = attributes.getValue("channel")?.takeIf { it in wanted } ?: return null
+        val channel = keyFor(attributes.getValue("channel")) ?: return null
         val start = parseXmltvTime(attributes.getValue("start")) ?: return null
         val end = parseXmltvTime(attributes.getValue("stop")) ?: return null
         return GuideEntry(channel, start, end).takeIf { end > from && start < to }
@@ -221,10 +268,16 @@ fun unzipped(stream: InputStream): InputStream {
 /** Gives every channel an id of its own and turns the guide into programs the guide screen can lay out. */
 fun playlistData(channels: List<PlaylistChannel>, guide: List<GuideEntry>): PlaylistData {
     val numbered = channels.withIndex().map { (index, channel) -> channel.copy(id = "$PLAYLIST_ID_PREFIX$index") }
-    val byGuideId = numbered.filter { it.guideId != null }.groupBy { it.guideId }
     // Two guides can both cover a channel. The first one read wins.
-    val programs = guide.distinctBy { it.channel to it.start }.flatMap { entry -> byGuideId[entry.channel].orEmpty().map { programFor(it, entry) } }
+    val byKey = guide.distinctBy { it.channel to it.start }.groupBy { it.channel }
+    val programs = numbered.flatMap { channel -> entriesFor(channel, byKey).map { programFor(channel, it) } }
     return PlaylistData(numbered, programs)
+}
+
+/** A channel's guide is the one under its id. Only a channel whose id finds nothing is looked up by name. */
+private fun entriesFor(channel: PlaylistChannel, byKey: Map<String, List<GuideEntry>>): List<GuideEntry> {
+    val byId = guideKey(channel.guideId)?.let { byKey[it] }.orEmpty()
+    return byId.ifEmpty { nameKey(channel.name)?.let { byKey[it] }.orEmpty() }
 }
 
 private fun programFor(channel: PlaylistChannel, entry: GuideEntry) = Item(
@@ -287,7 +340,7 @@ fun fetchPlaylist(url: String, open: (String) -> InputStream): PlaylistFile =
 
 /** Reads the part of a playlist's guide that covers its channels from an hour ago to twelve hours ahead. */
 fun fetchGuide(url: String, channels: List<PlaylistChannel>, now: Instant, open: (String) -> InputStream): List<GuideEntry> {
-    val wanted = channels.mapNotNull { it.guideId }.toSet()
+    val wanted = guideKeys(channels)
     // A playlist with no guide address has no guide, and nothing is opened for it.
     return listOfNotNull(url.takeIf { it.isNotBlank() }).flatMap { address ->
         open(address).use { stream -> parseXmltv(unzipped(stream), wanted, now.minus(GUIDE_BEHIND), now.plus(GUIDE_AHEAD)) }
