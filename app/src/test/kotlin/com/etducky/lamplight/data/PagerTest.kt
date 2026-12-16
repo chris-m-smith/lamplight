@@ -148,8 +148,8 @@ class PagerTest {
     fun `the guide is read for the playlist's channels from an hour back to twelve hours ahead`() {
         val now = Instant.parse("2026-12-10T12:00:00Z")
         val guide = """<tv>
-            <programme channel="one" start="20261210100000 +0000" stop="20261210110000 +0000"><title>Too early</title></programme>
-            <programme channel="one" start="20261210100000 +0000" stop="20261210110001 +0000"><title>Just ending</title></programme>
+            <programme channel="one" start="20261210070000 +0000" stop="20261210080000 +0000"><title>Too early</title></programme>
+            <programme channel="one" start="20261210070000 +0000" stop="20261210080001 +0000"><title>Just ending</title></programme>
             <programme channel="one" start="20261210235959 +0000" stop="20261211010000 +0000"><title>Late</title></programme>
             <programme channel="one" start="20261211000000 +0000" stop="20261211010000 +0000"><title>Too late</title></programme>
             <programme channel="two" start="20261210120000 +0000" stop="20261210130000 +0000"><title>Other channel</title></programme>

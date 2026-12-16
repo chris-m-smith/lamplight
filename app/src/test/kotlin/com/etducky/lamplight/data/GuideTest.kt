@@ -144,10 +144,12 @@ class GuideTest {
         fun found(vararg wanted: String) = readXmltv(ByteArrayInputStream(feeds.toByteArray()), wanted.toSet(), nine.minusSeconds(60), noon)
         val base = found("base:toonnetwork")
         assertEquals(mapOf("base:toonnetwork" to "tooneast"), base.aliases)
+        assertEquals(mapOf("base:toonnetwork" to 0), base.feedHours)
         assertEquals(listOf("East show"), base.entries.map { it.title })
         assertEquals(1, base.matched)
         val both = found("base:toonnetwork", "name:toonnetworkwest")
         assertEquals(mapOf("base:toonnetwork" to "tooneast", "name:toonnetworkwest" to "toonwest"), both.aliases)
+        assertEquals(mapOf("base:toonnetwork" to 0, "name:toonnetworkwest" to 3), both.feedHours)
         assertEquals(listOf("East show", "West show"), both.entries.map { it.title })
     }
 
@@ -159,6 +161,11 @@ class GuideTest {
         assertEquals("base:eastenders", baseKey("East Enders"))
         assertEquals("base:hdnet", baseKey("HD Net"))
         assertEquals("base:channel4", baseKey("Channel 4"))
+        assertEquals("base:channel4", baseKey("Channel 4 +1"))
+        assertEquals("base:channel4", baseKey("Channel 4 +1 HD"))
+        assertEquals("base:channel410", baseKey("Channel 4 +10"))
+        assertEquals("base:toonmountain", baseKey("Toon Mountain"))
+        assertEquals("base:tooncentral", baseKey("Toon Central"))
         assertNull(baseKey("HD"))
         assertNull(baseKey("East (West)"))
         assertNull(baseKey(" - "))
@@ -167,30 +174,71 @@ class GuideTest {
     }
 
     @Test
-    fun `a channel takes the guide under its id, then the guide channel of its name, then the one of its name without the feed`() {
+    fun `a feed's name says how many hours after the main feed it runs`() {
+        assertEquals(3, feedHours("Toon Network West (720p)"))
+        assertEquals(3, feedHours("Toon Network Pacific HD"))
+        assertEquals(3, feedHours("Toon Network HD West"))
+        assertEquals(0, feedHours("Toon Network East"))
+        assertEquals(0, feedHours("Toon Network"))
+        assertEquals(0, feedHours("West Coast News"))
+        assertEquals(0, feedHours("Toon (West)"))
+        assertEquals(1, feedHours("Channel 4 +1"))
+        assertEquals(2, feedHours("Channel 4 +2 HD"))
+        assertEquals(0, feedHours("Channel 4 +10"))
+        assertEquals(0, feedHours("Channel 4 [+1]"))
+        assertEquals(4, feedHours("Odd +1 West"))
+        assertEquals(0, feedHours(""))
+        assertEquals(0, feedHours(null))
+    }
+
+    @Test
+    fun `a channel takes the guide under its id, then the guide channel of its name, then another feed's schedule`() {
         val start = nine
         val entries = listOf(
             GuideEntry("one", start, start.plusSeconds(60), "By id"),
             GuideEntry("g1", start, start.plusSeconds(60), "By name"),
-            GuideEntry("g2", start, start.plusSeconds(60), "By base"),
+            GuideEntry("g2", start, start.plusSeconds(60), "By feed"),
         )
-        val aliases = mapOf("name:one" to "g1", "base:two" to "g2", "name:twowest" to "gone", "base:one" to "g2")
+        val names = GuideNames(mapOf("name:one" to "g1", "base:two" to "g2", "name:twowest" to "gone", "base:one" to "g2"))
         val channels = listOf(
-            PlaylistChannel("One", guideId = "ONE@West"), PlaylistChannel("One (HD)"), PlaylistChannel("Two West [x]", guideId = "missing"),
+            PlaylistChannel("One", guideId = "ONE@West"), PlaylistChannel("One (HD)"), PlaylistChannel("Two HD [x]", guideId = "missing"),
             PlaylistChannel("Three", guideId = "none"), PlaylistChannel(""),
         )
-        val data = playlistData(channels, entries, aliases)
-        assertEquals(listOf("iptv-0" to "By id", "iptv-1" to "By name", "iptv-2" to "By base"), data.programs.map { it.channelId to it.name })
+        val data = playlistData(channels, entries, names)
+        assertEquals(listOf("iptv-0" to "By id", "iptv-1" to "By name", "iptv-2" to "By feed"), data.programs.map { it.channelId to it.name })
+        assertEquals(listOf(start.toString(), start.toString(), start.toString()), data.programs.map { it.startDate })
         assertEquals(listOf("iptv-0"), playlistData(channels, entries).programs.map { it.channelId })
     }
 
     @Test
+    fun `another feed's schedule is moved by the hours between the feeds`() {
+        val entries = listOf(GuideEntry("g", nine, nine.plusSeconds(1800), "Show"))
+        fun shown(channel: String, guideFeedHours: Int?): List<String?> {
+            val hours = listOfNotNull(guideFeedHours?.let { "base:toon" to it }).toMap()
+            val program = playlistData(listOf(PlaylistChannel(channel)), entries, GuideNames(mapOf("base:toon" to "g"), hours)).programs.single()
+            return listOf(program.startDate, program.endDate, program.id)
+        }
+        val threeLater = nine.plusSeconds(3 * 3600)
+        assertEquals(listOf(threeLater.toString(), threeLater.plusSeconds(1800).toString(), "iptv-0-${threeLater.epochSecond}"), shown("Toon West", 0))
+        assertEquals(shown("Toon West", 0), shown("Toon Pacific HD", null))
+        assertEquals(listOf(nine.toString(), nine.plusSeconds(1800).toString(), "iptv-0-${nine.epochSecond}"), shown("Toon HD", 0))
+        assertEquals(shown("Toon HD", 0), shown("Toon West", 3))
+        val threeEarlier = nine.minusSeconds(3 * 3600)
+        assertEquals(threeEarlier.toString(), shown("Toon East", 3)[0])
+        assertEquals(nine.plusSeconds(3600).toString(), shown("Toon +1", 0)[0])
+        assertEquals(nine.plusSeconds(2 * 3600).toString(), shown("Toon West", 1)[0])
+    }
+
+    @Test
     fun `names found in several guides are kept from the first guide that gives them`() {
-        val first = GuideRead(aliases = mapOf("name:a" to "x", "name:b" to "y"))
-        val second = GuideRead(aliases = mapOf("name:b" to "other", "name:c" to "z"))
-        assertEquals(mapOf("name:a" to "x", "name:b" to "y", "name:c" to "z"), mergedAliases(listOf(first, second)))
-        assertEquals(emptyMap<String, String>(), mergedAliases(listOf(GuideRead())))
-        assertEquals(emptyMap<String, String>(), mergedAliases(emptyList()))
+        val first = GuideRead(aliases = mapOf("name:a" to "x", "base:b" to "y"), feedHours = mapOf("name:a" to 0, "base:b" to 3))
+        val second = GuideRead(aliases = mapOf("base:b" to "other", "name:c" to "z"), feedHours = mapOf("base:b" to 0, "name:c" to 1))
+        assertEquals(
+            GuideNames(mapOf("name:a" to "x", "base:b" to "y", "name:c" to "z"), mapOf("name:a" to 0, "base:b" to 3, "name:c" to 1)),
+            mergedNames(listOf(first, second)),
+        )
+        assertEquals(GuideNames(), mergedNames(listOf(GuideRead())))
+        assertEquals(GuideNames(), mergedNames(emptyList()))
     }
 
     private fun country(code: String, count: Int) = (1..count).map { PlaylistChannel("C", guideId = "Channel$it.$code@SD") }

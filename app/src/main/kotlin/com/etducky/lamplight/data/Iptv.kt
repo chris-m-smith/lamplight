@@ -27,7 +27,9 @@ private const val GZIP_FIRST = 0x1f
 private const val GZIP_SECOND = 0x8b
 private const val TIME_DIGITS = 14
 private val FRESH_FOR = Duration.ofHours(3)
-private val GUIDE_BEHIND = Duration.ofHours(1)
+// Far enough back that a feed shown some hours later than the one the guide lists still has its current program.
+private val GUIDE_BEHIND = Duration.ofHours(4)
+private const val HOUR_SECONDS = 3600L
 private val GUIDE_AHEAD = Duration.ofHours(12)
 private val ATTRIBUTE = Regex("""([\w-]+)="([^"]*)"""")
 private val SEPARATORS = Regex("""[,\s]+""")
@@ -76,6 +78,8 @@ data class GuideRead(
     val problem: String? = null,
     /** The guide channel found under each name a playlist channel goes by. See [nameKey] and [baseKey]. */
     val aliases: Map<String, String> = emptyMap(),
+    /** For each name in [aliases], how many hours after the main feed its guide channel runs. See [feedHours]. */
+    val feedHours: Map<String, Int> = emptyMap(),
 )
 
 /** One guide a playlist was given, and what came of reading it. An empty address stands for a playlist with no guide at all. */
@@ -209,18 +213,34 @@ fun guideKey(id: String?): String? =
 fun nameKey(name: String?): String? =
     name.orEmpty().replace(BRACKETED, "").lowercase().filter { it.isLetterOrDigit() }.takeIf { it.isNotEmpty() }?.let { NAME_KEY + it }
 
-private val FEED_WORDS = setOf("hd", "sd", "fhd", "uhd", "4k", "east", "west", "pacific", "mountain", "central", "feed")
+// Only feeds whose schedule is known from another feed's are here. A Mountain or Central feed keeps
+// no fixed distance from East, so it is not matched to one.
+private val FEED_WORDS = setOf("hd", "sd", "fhd", "uhd", "4k", "east", "west", "pacific", "feed")
+private val LATE_FEEDS = setOf("west", "pacific")
+private const val WEST_HOURS = 3
 private val WORD_BREAK = Regex("""[^\p{L}\p{N}]+""")
+private val PLUS_HOURS = Regex("""\+(\d)(?!\d)""")
 private const val BASE_KEY = "base:"
 
+private fun wordsOf(name: String?): List<String> =
+    name.orEmpty().replace(BRACKETED, " ").replace(PLUS_HOURS, " ").lowercase().split(WORD_BREAK).filter { it.isNotEmpty() }
+
 /**
- * A channel's name without the words at its end that say which feed it is, such as East or HD. The
- * feeds of one channel share this, so a feed the guide does not list can take the schedule of one
- * it does. Times can then be off by the hours between the feeds.
+ * A channel's name without the words at its end that say which feed it is, such as East, HD or +1.
+ * The feeds of one channel share this, so a feed the guide does not list can take the schedule of
+ * one it does, moved by the hours between them. See [feedHours].
  */
-fun baseKey(name: String?): String? {
-    val words = name.orEmpty().replace(BRACKETED, " ").lowercase().split(WORD_BREAK).filter { it.isNotEmpty() }
-    return words.dropLastWhile { it in FEED_WORDS }.joinToString("").takeIf { it.isNotEmpty() }?.let { BASE_KEY + it }
+fun baseKey(name: String?): String? =
+    wordsOf(name).dropLastWhile { it in FEED_WORDS }.joinToString("").takeIf { it.isNotEmpty() }?.let { BASE_KEY + it }
+
+/**
+ * How many hours after the main feed a channel shows the same schedule, going by its name. A West
+ * or Pacific feed runs three hours after East, and a "+1" channel one hour after its parent.
+ */
+fun feedHours(name: String?): Int {
+    val plus = PLUS_HOURS.find(name.orEmpty().replace(BRACKETED, " "))?.groupValues?.get(1)?.toInt() ?: 0
+    val late = wordsOf(name).takeLastWhile { it in FEED_WORDS }.firstOrNull { it in LATE_FEEDS }
+    return plus + if (late != null) WEST_HOURS else 0
 }
 
 /** Everything the channels can be found under in a guide: their ids, their names, and their names without the feed. */
@@ -262,12 +282,22 @@ fun findGuides(channels: List<PlaylistChannel>, open: (String) -> InputStream): 
     }
 }
 
-/** The names found in several guides, as one list. The first guide to give a name keeps it. */
-fun mergedAliases(reads: List<GuideRead>): Map<String, String> {
-    val merged = LinkedHashMap<String, String>()
-    reads.forEach { read -> read.aliases.forEach { (name, channel) -> merged.putIfAbsent(name, channel) } }
+/**
+ * Which guide channel each channel name stands for, and for a name without its feed, how many hours
+ * after the main feed that guide channel runs.
+ */
+@DoNotMutate
+data class GuideNames(val aliases: Map<String, String> = emptyMap(), val feedHours: Map<String, Int> = emptyMap())
+
+private fun <V> firstOfEach(maps: List<Map<String, V>>): Map<String, V> {
+    val merged = LinkedHashMap<String, V>()
+    maps.forEach { map -> map.forEach { (name, value) -> merged.putIfAbsent(name, value) } }
     return merged
 }
+
+/** The names found in several guides, as one list. The first guide to give a name keeps it. */
+fun mergedNames(reads: List<GuideRead>): GuideNames =
+    GuideNames(firstOfEach(reads.map { it.aliases }), firstOfEach(reads.map { it.feedHours }))
 
 /** XMLTV writes times as 20261210190000 +0100. A time with no offset is taken as UTC. */
 fun parseXmltvTime(text: String?): Instant? {
@@ -303,7 +333,7 @@ fun readXmltv(stream: InputStream, wanted: Set<String>, from: Instant, to: Insta
     } catch (e: IOException) {
         "The download stopped part way through."
     }
-    return GuideRead(reader.entries, reader.seen.size, reader.matched.size, problem, reader.aliases)
+    return GuideRead(reader.entries, reader.seen.size, reader.matched.size, problem, reader.aliases, reader.hoursBehind)
 }
 
 private class GuideReader(private val wanted: Set<String>, private val from: Instant, private val to: Instant) : DefaultHandler() {
@@ -315,6 +345,7 @@ private class GuideReader(private val wanted: Set<String>, private val from: Ins
 
     /** The first guide channel found under each name the playlist's channels go by, and those guide channels. */
     val aliases = LinkedHashMap<String, String>()
+    val hoursBehind = LinkedHashMap<String, Int>()
     private val wantedByName = HashSet<String>()
     private var channel: String? = null
     private var current: GuideEntry? = null
@@ -364,7 +395,10 @@ private class GuideReader(private val wanted: Set<String>, private val from: Ins
         reading = false
         if (id == null) return
         listOfNotNull(nameKey(name), baseKey(name)).filter { it in wanted }.forEach { key ->
-            if (aliases.putIfAbsent(key, id) == null) wantedByName += id
+            if (aliases.putIfAbsent(key, id) == null) {
+                wantedByName += id
+                hoursBehind[key] = feedHours(name)
+            }
         }
     }
 
@@ -398,24 +432,35 @@ fun unzipped(stream: InputStream): InputStream {
 
 /**
  * Gives every channel an id of its own and turns the guide into programs the guide screen can lay
- * out. [aliases] says which guide channel each channel name stands for.
+ * out. [names] says which guide channel each channel name stands for.
  */
-fun playlistData(channels: List<PlaylistChannel>, guide: List<GuideEntry>, aliases: Map<String, String> = emptyMap()): PlaylistData {
+fun playlistData(channels: List<PlaylistChannel>, guide: List<GuideEntry>, names: GuideNames = GuideNames()): PlaylistData {
     val numbered = channels.withIndex().map { (index, channel) -> channel.copy(id = "$PLAYLIST_ID_PREFIX$index") }
     // Two guides can both cover a channel. The first one read wins.
     val byKey = guide.distinctBy { it.channel to it.start }.groupBy { it.channel }
-    val programs = numbered.flatMap { channel -> entriesFor(channel, byKey, aliases).map { programFor(channel, it) } }
+    val programs = numbered.flatMap { channel -> entriesFor(channel, byKey, names).map { programFor(channel, it) } }
     return PlaylistData(numbered, programs)
 }
 
 /**
  * A channel's guide is the one under its id. A channel whose id finds nothing takes the guide
- * channel of the same name, and failing that the one of the same name without its feed.
+ * channel of the same name, and failing that the schedule of another feed of the same channel.
  */
-private fun entriesFor(channel: PlaylistChannel, byKey: Map<String, List<GuideEntry>>, aliases: Map<String, String>): List<GuideEntry> {
-    val named = listOf(nameKey(channel.name), baseKey(channel.name)).map { key -> key?.let { aliases[it] } }
-    val found = (listOf(guideKey(channel.guideId)) + named).filterNotNull().map { byKey[it].orEmpty() }
-    return found.firstOrNull { it.isNotEmpty() }.orEmpty()
+private fun entriesFor(channel: PlaylistChannel, byKey: Map<String, List<GuideEntry>>, names: GuideNames): List<GuideEntry> {
+    val byId = guideKey(channel.guideId)?.let { byKey[it] }.orEmpty()
+    val byName = nameKey(channel.name)?.let { names.aliases[it] }?.let { byKey[it] }.orEmpty()
+    return byId.ifEmpty { byName }.ifEmpty { fromOtherFeed(channel, byKey, names) }
+}
+
+/**
+ * Another feed's schedule, moved to when this feed shows it. A West feed given the East schedule
+ * shows each program three hours later, and an East feed given the West schedule three hours earlier.
+ */
+private fun fromOtherFeed(channel: PlaylistChannel, byKey: Map<String, List<GuideEntry>>, names: GuideNames): List<GuideEntry> {
+    val key = baseKey(channel.name) ?: return emptyList()
+    val later = (feedHours(channel.name) - (names.feedHours[key] ?: 0)) * HOUR_SECONDS
+    val listed = names.aliases[key]?.let { byKey[it] }.orEmpty()
+    return listed.map { it.copy(start = it.start.plusSeconds(later), end = it.end.plusSeconds(later)) }
 }
 
 private fun programFor(channel: PlaylistChannel, entry: GuideEntry) = Item(
@@ -468,7 +513,7 @@ class PlaylistClient(private val session: Session) {
             }
         }
         val reads = reports.map { it.read }
-        val data = playlistData(channels, reads.flatMap { it.entries }, mergedAliases(reads))
+        val data = playlistData(channels, reads.flatMap { it.entries }, mergedNames(reads))
         return PlaylistData(data.channels, data.programs, reports)
     }
 
@@ -507,11 +552,11 @@ fun guideReports(playlist: String, addresses: List<String>, read: (String) -> Gu
     return reports.ifEmpty { listOf(GuideReport(playlist, "", GuideRead())) }
 }
 
-/** Reads the part of a guide that covers the channels from an hour ago to twelve hours ahead, keeping what was read if the file gives out. */
+/** Reads the part of a guide that covers the channels from four hours ago to twelve hours ahead, keeping what was read if the file gives out. */
 fun readGuide(url: String, channels: List<PlaylistChannel>, now: Instant, open: (String) -> InputStream): GuideRead =
     open(url).use { stream -> readXmltv(unzipped(stream), guideKeys(channels), now.minus(GUIDE_BEHIND), now.plus(GUIDE_AHEAD)) }
 
-/** Reads the part of a playlist's guide that covers its channels from an hour ago to twelve hours ahead. */
+/** Reads the part of a playlist's guide that covers its channels from four hours ago to twelve hours ahead. */
 fun fetchGuide(url: String, channels: List<PlaylistChannel>, now: Instant, open: (String) -> InputStream): List<GuideEntry> {
     val wanted = guideKeys(channels)
     // A playlist with no guide address has no guide, and nothing is opened for it.
