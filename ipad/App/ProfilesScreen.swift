@@ -2,7 +2,7 @@ import LamplightCore
 import SwiftUI
 
 private let privacyNote = "Lamplight collects no data."
-private let privacyAddress = "https://github.com/trucule/lamplight/blob/main/PRIVACY.md"
+private let privacyAddress = "https://github.com/chris-m-smith/lamplight/blob/main/PRIVACY.md"
 
 /// Switches between sign-ins on this device without typing a password again. Each one is a user on
 /// a server, so this is also how to move between your own server and a friend's.
