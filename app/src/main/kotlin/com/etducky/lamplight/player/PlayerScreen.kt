@@ -119,7 +119,10 @@ fun PlayerScreen(
     var startAt by rememberSaveable(itemId) { mutableLongStateOf(startTicks) }
     val stage = LocalVideoStage.current
     // A picture size is picked for one title. The next title starts as it was made.
-    DisposableEffect(itemId) { onDispose { stage.picture = PictureFit.ORIGINAL } }
+    DisposableEffect(itemId) {
+        stage.picture = PictureFit.ORIGINAL
+        onDispose {}
+    }
     val load by rememberLoad(itemId, picked) {
         app.playlists.stream(itemId)?.let { (channel, plan) -> PlayerData(channel, plan, null, picked) } ?: coroutineScope {
             val loaded = app.api.item(itemId)
@@ -194,7 +197,7 @@ private fun Playback(
                 playerKey(event, optionsOpen, controlsShown, player, onOptions = { optionsOpen = true }, onSeek = { lastSeek = it })
         }
         onDispose {
-            stage.hide()
+            stage.hide(player)
             player.removeAnalyticsListener(decoderWatch)
             player.removeListener(audioPick)
             app.reportEnd(plan, report(plan, player))

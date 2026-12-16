@@ -42,6 +42,9 @@ class VideoStage(private val view: PlayerView, private val front: View) {
     var pictureShown by mutableStateOf(PictureFit.ORIGINAL)
         private set
 
+    /** The player whose picture is up. */
+    private var owner: Player? = null
+
     /** Sees every remote button before the player does while a video is up. True means the button was used. */
     var keys: ((KeyEvent) -> Boolean)? = null
 
@@ -60,6 +63,7 @@ class VideoStage(private val view: PlayerView, private val front: View) {
      * sit there greyed out. Without a previous step the previous button goes back to the start.
      */
     fun show(player: Player, steps: StageSteps, onControls: (Boolean) -> Unit) {
+        owner = player
         view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { onControls(it == View.VISIBLE) })
         view.setShowNextButton(steps.next != null)
         view.player = if (steps.next == null) player else WithSteps(player, steps.next, steps.previous)
@@ -79,7 +83,14 @@ class VideoStage(private val view: PlayerView, private val front: View) {
         front.requestFocus()
     }
 
-    fun hide() {
+    /**
+     * Takes the picture down for the player that put it up. When one title replaces another, the
+     * new one is shown before the old screen has finished leaving, so a player that is no longer
+     * the one on the stage has nothing to take down.
+     */
+    fun hide(player: Player) {
+        if (owner !== player) return
+        owner = null
         keys = null
         view.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
         view.player = null
