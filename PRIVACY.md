@@ -2,7 +2,7 @@
 
 Last updated: December 12, 2026
 
-Lamplight is a free, open source app for playing media from servers you choose. It is published by ET Ducky LLC. The source code is at https://github.com/trucule/lamplight.
+Lamplight is a free, open source app for playing media from servers you choose. It is published by ET Ducky LLC. The source code is at https://github.com/chris-m-smith/lamplight.
 
 ## What Lamplight collects
 
@@ -43,4 +43,4 @@ Lamplight is not directed at children and collects no information from anyone.
 
 ## Changes and contact
 
-Changes to this policy are published in this file. Questions can be raised at https://github.com/trucule/lamplight/issues.
+Changes to this policy are published in this file. Questions can be raised at https://github.com/chris-m-smith/lamplight/issues.

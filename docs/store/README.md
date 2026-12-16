@@ -11,7 +11,7 @@ Everything the two stores ask for, and where it is in this repository.
 | TV banner, 1280 x 720 (Google Play TV banner, Amazon Fire TV app icon) | `tv-banner-1280x720.png` |
 | Feature graphic, 1024 x 500 (Google Play) | `feature-graphic-1024x500.png` |
 | Background, 1920 x 1080 (Amazon Fire TV, optional) | `fire-tv-background-1920x1080.png` |
-| Privacy policy | `https://github.com/trucule/lamplight/blob/main/PRIVACY.md` |
+| Privacy policy | `https://github.com/chris-m-smith/lamplight/blob/main/PRIVACY.md` |
 
 Five screenshots for the listings are in `screenshots/`, at 1920 x 1080. They are real captures of the app in which the film and show artwork, titles and descriptions were replaced with original placeholder art and invented names, and the account and server names with placeholders. The layout and controls are unchanged.
 
@@ -85,7 +85,7 @@ What it does:
 - Music with background playback.
 - Optional connection to a Seerr, Overseerr or Jellyseerr server to browse and request titles.
 
-Lamplight is free and open source under the MIT license. It has no ads and collects no data. Source code: https://github.com/trucule/lamplight
+Lamplight is free and open source under the MIT license. It has no ads and collects no data. Source code: https://github.com/chris-m-smith/lamplight
 
 Lamplight is an independent project. It is not affiliated with or endorsed by Emby, Jellyfin or Plex.
 
