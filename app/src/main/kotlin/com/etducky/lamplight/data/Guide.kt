@@ -9,6 +9,14 @@ data class GuideSlot(val program: Item?, val minutes: Int)
 
 fun parseInstant(text: String?): Instant? = text?.let { runCatching { Instant.parse(it) }.getOrNull() }
 
+private const val HALF_HOUR_SECONDS = 1800L
+
+/**
+ * Where the guide window starts: the half hour that is under way. Programs start on the hour and
+ * the half hour, so the one that is on now is shown from its start and not as a sliver.
+ */
+fun guideWindowStart(now: Instant): Instant = Instant.ofEpochSecond(now.epochSecond / HALF_HOUR_SECONDS * HALF_HOUR_SECONDS)
+
 /** A program placed in the guide window, in whole minutes from the window's start. */
 private class Span(val program: Item, val from: Int, val to: Int)
 

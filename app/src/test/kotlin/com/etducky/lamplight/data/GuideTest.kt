@@ -17,6 +17,14 @@ class GuideTest {
         guideSlots(programs, start, end).map { (it.program?.name ?: "-") to it.minutes }
 
     @Test
+    fun `the guide starts at the half hour that is under way`() {
+        assertEquals(Instant.parse("2026-12-16T12:00:00Z"), guideWindowStart(Instant.parse("2026-12-16T12:29:59Z")))
+        assertEquals(Instant.parse("2026-12-16T12:30:00Z"), guideWindowStart(Instant.parse("2026-12-16T12:30:00Z")))
+        assertEquals(Instant.parse("2026-12-16T12:30:00Z"), guideWindowStart(Instant.parse("2026-12-16T12:59:59.999Z")))
+        assertEquals(Instant.parse("2026-12-16T00:00:00Z"), guideWindowStart(Instant.parse("2026-12-16T00:00:01Z")))
+    }
+
+    @Test
     fun `a program is drawn where its times put it, with empty slots around it`() {
         assertEquals(listOf("-" to 30, "a" to 30, "-" to 120), laidOut(listOf(program("a", 30, 60))))
         assertEquals(listOf("a" to 30, "-" to 60, "b" to 30, "-" to 60), laidOut(listOf(program("a", 0, 30), program("b", 90, 120))))

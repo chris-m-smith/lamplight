@@ -133,7 +133,7 @@ An address with no port, or with port 443, is treated as https.
 **Live TV**
 
 - Live TV is one menu entry, whether the channels come from the media server, from playlists or both.
-- A guide with one row per channel covering the next three hours, and the server's recordings. Each program sits where its times put it, and the guide is read again every few minutes while it is on screen.
+- A guide with one row per channel covering the next six hours, and the server's recordings. The guide is a timeline that moves sideways as the remote moves through it, with every row moving together. Each program sits where its times put it, and the guide is read again every few minutes while it is on screen.
 - Search channels by name, filter by group, and star channels as favorites. "Favorites only" and the chosen group are remembered.
 - While a channel plays, Left and Right change channel, as do the channel buttons on a remote that has them. The channels are stepped through in the order Live TV last listed them, so a group, a search or "Favorites only" narrows what the remote steps through.
 

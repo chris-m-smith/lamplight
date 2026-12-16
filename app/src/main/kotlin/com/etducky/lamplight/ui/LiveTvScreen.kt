@@ -1,12 +1,13 @@
 package com.etducky.lamplight.ui
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -40,6 +42,7 @@ import com.etducky.lamplight.data.GuideSlot
 import com.etducky.lamplight.data.Item
 import com.etducky.lamplight.data.guideSlots
 import com.etducky.lamplight.data.guideSummary
+import com.etducky.lamplight.data.guideWindowStart
 import com.etducky.lamplight.data.parseInstant
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -48,11 +51,17 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import java.time.Duration
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private const val GUIDE_HOURS = 3L
+private const val GUIDE_HOURS = 6L
+
+// The guide is a timeline wider than the screen. Every row moves along it together, so the same
+// time is in the same place in each row.
+private val MINUTE_WIDTH = 8.dp
+private val CELL_GAP = 6.dp
+private val SHORTEST_CELL = 48.dp
+private val GUIDE_ROW_HEIGHT = 84.dp
 private const val GUIDE_REFRESH_MS = 5 * 60_000L
 private val CLOCK = DateTimeFormatter.ofPattern("h:mm a")
 
@@ -86,8 +95,7 @@ private data class LiveTv(
 private suspend fun loadLiveTv(app: LamplightApp): LiveTv = coroutineScope {
     val api = app.api
     val signedIn = app.session.isLoggedIn
-    // The window starts on a whole minute, as programs do, so cells are measured in whole minutes.
-    val start = Instant.now().truncatedTo(ChronoUnit.MINUTES)
+    val start = guideWindowStart(Instant.now())
     val end = start.plus(Duration.ofHours(GUIDE_HOURS))
     val channels = async { orNone { if (signedIn) api.channels() else emptyList() } }
     val programs = async { orNone { if (signedIn) api.programs(start.toString(), end.toString()) else emptyList() } }
@@ -143,6 +151,7 @@ fun LiveTvScreen(open: (String) -> Unit) {
     }
     LoadView(load) { tv ->
         val shown = tv.matching(filter, favorites)
+        val timeline = rememberScrollState()
         LazyColumn(
             contentPadding = PaddingValues(vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -158,6 +167,7 @@ fun LiveTvScreen(open: (String) -> Unit) {
                     channel = channel,
                     logo = tv.fromPlaylists[channel.id]?.logo,
                     slots = slots,
+                    timeline = timeline,
                     starred = key in favorites,
                     onStar = { star(key) },
                     onPlay = {
@@ -223,16 +233,33 @@ private fun GuideHeader(tv: LiveTv, noFavorites: Boolean) {
     }
 }
 
-/** Every cell tunes the channel. Cell width is proportional to the program's share of the window. */
+/**
+ * Every cell tunes the channel. A cell is as wide as its program is long, and the row moves along
+ * the timeline as the remote moves through it.
+ */
 @Composable
-private fun GuideRow(channel: Item, logo: String?, slots: List<GuideSlot>, starred: Boolean, onStar: () -> Unit, onPlay: () -> Unit) {
+private fun GuideRow(
+    channel: Item,
+    logo: String?,
+    slots: List<GuideSlot>,
+    timeline: ScrollState,
+    starred: Boolean,
+    onStar: () -> Unit,
+    onPlay: () -> Unit,
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp).padding(horizontal = SCREEN_PADDING),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().height(GUIDE_ROW_HEIGHT).padding(horizontal = SCREEN_PADDING),
+        horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
     ) {
         StarCell(starred, onStar)
         ChannelCell(channel, logo, onPlay)
-        slots.forEach { slot -> ProgramCell(slot, onPlay) }
+        Row(
+            // The room above and below keeps the highlight of the cell under the remote from being cut off.
+            modifier = Modifier.weight(1f).fillMaxHeight().horizontalScroll(timeline).padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(CELL_GAP),
+        ) {
+            slots.forEach { slot -> ProgramCell(slot, onPlay) }
+        }
     }
 }
 
@@ -271,11 +298,13 @@ private fun ChannelCell(channel: Item, logo: String?, onPlay: () -> Unit) {
 }
 
 @Composable
-private fun RowScope.ProgramCell(slot: GuideSlot, onPlay: () -> Unit) {
+private fun ProgramCell(slot: GuideSlot, onPlay: () -> Unit) {
     val start = parseInstant(slot.program?.startDate)?.let(::clockTime).orEmpty()
-    AppCard(onClick = onPlay, modifier = Modifier.weight(slot.minutes.toFloat()).fillMaxHeight()) {
+    // The gap between cells comes out of each cell, so a program's left edge stays at its start time.
+    val width = (MINUTE_WIDTH * slot.minutes - CELL_GAP).coerceAtLeast(SHORTEST_CELL)
+    AppCard(onClick = onPlay, modifier = Modifier.width(width).fillMaxHeight()) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(slot.program?.name ?: "No guide data", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(slot.program?.name ?: "No guide data", maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(start, maxLines = 1, style = MaterialTheme.typography.bodySmall)
         }
     }
