@@ -94,7 +94,7 @@ class GuideTest {
         assertNull(nameKey(""))
         assertNull(nameKey(null))
         val channels = listOf(PlaylistChannel("News One (HD)", guideId = "News.One@East"), PlaylistChannel("Two"), PlaylistChannel("", guideId = "three"), PlaylistChannel(""))
-        assertEquals(setOf("newsone", "name:newsone", "name:two", "three"), guideKeys(channels))
+        assertEquals(setOf("newsone", "name:newsone", "base:newsone", "name:two", "base:two", "three"), guideKeys(channels))
     }
 
     private val guide = """
@@ -116,29 +116,130 @@ class GuideTest {
         parseXmltv(ByteArrayInputStream(guide.toByteArray()), wanted, nine.minusSeconds(60), noon).map { it.channel to it.title }
 
     @Test
-    fun `a guide channel is matched by id, or else by a name the guide gives it`() {
+    fun `a guide channel is kept when the playlist has it by id or by a name the guide gives it`() {
         val channels = listOf(PlaylistChannel("News One", guideId = "news.one@East"), PlaylistChannel("Channel Two HD (1080p)", guideId = "unknown.id"))
-        assertEquals(listOf("newsone" to "By id", "name:channeltwohd" to "By name"), read(guideKeys(channels)))
-        assertEquals(listOf("name:third" to "By name"), read(setOf("name:third")))
-        assertEquals(listOf("name:channeltwohd" to "By name"), read(setOf("name:third", "name:channeltwohd")))
+        assertEquals(listOf("newsone" to "By id", "x9" to "By name"), read(guideKeys(channels)))
+        assertEquals(listOf("x9" to "By name"), read(setOf("name:third")))
+        assertEquals(listOf("x9" to "By name"), read(setOf("name:third", "name:channeltwohd")))
         assertEquals(listOf("x9" to "By name"), read(setOf("x9", "name:channeltwohd")))
-        assertEquals(emptyList<Pair<String, String>>(), read(setOf("name:ignored2", "name:nobody2")))
-        assertEquals(listOf("name:ignored" to "By id"), read(setOf("name:ignored")))
+        assertEquals(listOf("x9" to "By name"), read(setOf("base:channeltwo")))
+        assertEquals(emptyList<Pair<String, String>>(), read(setOf("name:ignored2", "name:nobody2", "name:channeltwo")))
+        assertEquals(listOf("newsone" to "By id"), read(setOf("name:ignored")))
+        val found = readXmltv(ByteArrayInputStream(guide.toByteArray()), guideKeys(channels), nine.minusSeconds(60), noon)
+        assertEquals(mapOf("name:channeltwohd" to "x9", "base:channeltwo" to "x9"), found.aliases)
+        assertEquals(3, found.channels)
+        assertEquals(2, found.matched)
     }
 
     @Test
-    fun `a channel takes the guide under its id, and the one under its name only when its id finds nothing`() {
+    fun `a name without its feed goes to the first guide channel that has it`() {
+        val feeds = """
+            <tv>
+              <channel id="toon.east"><display-name>Toon Network East</display-name></channel>
+              <channel id="toon.west"><display-name>Toon Network West</display-name></channel>
+              <programme start="20261216090000 +0000" stop="20261216100000 +0000" channel="toon.east"><title>East show</title></programme>
+              <programme start="20261216090000 +0000" stop="20261216100000 +0000" channel="toon.west"><title>West show</title></programme>
+            </tv>
+        """.trimIndent()
+        fun found(vararg wanted: String) = readXmltv(ByteArrayInputStream(feeds.toByteArray()), wanted.toSet(), nine.minusSeconds(60), noon)
+        val base = found("base:toonnetwork")
+        assertEquals(mapOf("base:toonnetwork" to "tooneast"), base.aliases)
+        assertEquals(listOf("East show"), base.entries.map { it.title })
+        assertEquals(1, base.matched)
+        val both = found("base:toonnetwork", "name:toonnetworkwest")
+        assertEquals(mapOf("base:toonnetwork" to "tooneast", "name:toonnetworkwest" to "toonwest"), both.aliases)
+        assertEquals(listOf("East show", "West show"), both.entries.map { it.title })
+    }
+
+    @Test
+    fun `a channel's name without its feed drops the feed words at its end and nothing else`() {
+        assertEquals("base:cartoonnetwork", baseKey("Cartoon Network East (720p)"))
+        assertEquals("base:cartoonnetwork", baseKey("Cartoon-Network HD West [Geo-blocked]"))
+        assertEquals("base:cnn", baseKey("CNN 4K UHD"))
+        assertEquals("base:eastenders", baseKey("East Enders"))
+        assertEquals("base:hdnet", baseKey("HD Net"))
+        assertEquals("base:channel4", baseKey("Channel 4"))
+        assertNull(baseKey("HD"))
+        assertNull(baseKey("East (West)"))
+        assertNull(baseKey(" - "))
+        assertNull(baseKey(""))
+        assertNull(baseKey(null))
+    }
+
+    @Test
+    fun `a channel takes the guide under its id, then the guide channel of its name, then the one of its name without the feed`() {
         val start = nine
         val entries = listOf(
             GuideEntry("one", start, start.plusSeconds(60), "By id"),
-            GuideEntry("name:one", start, start.plusSeconds(60), "By name"),
-            GuideEntry("name:two", start, start.plusSeconds(60), "Two by name"),
+            GuideEntry("g1", start, start.plusSeconds(60), "By name"),
+            GuideEntry("g2", start, start.plusSeconds(60), "By base"),
         )
+        val aliases = mapOf("name:one" to "g1", "base:two" to "g2", "name:twowest" to "gone", "base:one" to "g2")
         val channels = listOf(
-            PlaylistChannel("One", guideId = "ONE@West"), PlaylistChannel("One (HD)"), PlaylistChannel("Two [x]", guideId = "missing"),
+            PlaylistChannel("One", guideId = "ONE@West"), PlaylistChannel("One (HD)"), PlaylistChannel("Two West [x]", guideId = "missing"),
             PlaylistChannel("Three", guideId = "none"), PlaylistChannel(""),
         )
-        val data = playlistData(channels, entries)
-        assertEquals(listOf("iptv-0" to "By id", "iptv-1" to "By name", "iptv-2" to "Two by name"), data.programs.map { it.channelId to it.name })
+        val data = playlistData(channels, entries, aliases)
+        assertEquals(listOf("iptv-0" to "By id", "iptv-1" to "By name", "iptv-2" to "By base"), data.programs.map { it.channelId to it.name })
+        assertEquals(listOf("iptv-0"), playlistData(channels, entries).programs.map { it.channelId })
+    }
+
+    @Test
+    fun `names found in several guides are kept from the first guide that gives them`() {
+        val first = GuideRead(aliases = mapOf("name:a" to "x", "name:b" to "y"))
+        val second = GuideRead(aliases = mapOf("name:b" to "other", "name:c" to "z"))
+        assertEquals(mapOf("name:a" to "x", "name:b" to "y", "name:c" to "z"), mergedAliases(listOf(first, second)))
+        assertEquals(emptyMap<String, String>(), mergedAliases(listOf(GuideRead())))
+        assertEquals(emptyMap<String, String>(), mergedAliases(emptyList()))
+    }
+
+    private fun country(code: String, count: Int) = (1..count).map { PlaylistChannel("C", guideId = "Channel$it.$code@SD") }
+
+    @Test
+    fun `a playlist's countries are read from its channel ids, most channels first`() {
+        val channels = country("us", 9) + country("UK", 12) + country("ca", 5) + country("mx", 4) + country("fr", 6) +
+            listOf(PlaylistChannel("No id"), PlaylistChannel("Odd", guideId = "nodots"), PlaylistChannel("Long", guideId = "a.info"), PlaylistChannel("Digit", guideId = "a.u2"))
+        assertEquals(listOf("uk", "us", "fr"), playlistCountries(channels))
+        assertEquals(listOf("us"), playlistCountries(country("us", 5)))
+        assertEquals(emptyList<String>(), playlistCountries(country("us", 4)))
+        assertEquals(emptyList<String>(), playlistCountries(emptyList()))
+    }
+
+    private val index = """
+        <a href="epg_ripper_US2.xml.gz">epg_ripper_US2.xml.gz</a> <a href="epg_ripper_US2.txt">epg_ripper_US2.txt</a>
+        <a href="epg_ripper_US_LOCALS1.xml.gz">epg_ripper_US_LOCALS1.xml.gz</a> <a href="epg_ripper_UK1.xml.gz">epg_ripper_UK1.xml.gz</a>
+        <a href="epg_ripper_UK10.xml.gz">x</a> <a href="epg_ripper_ALL_SOURCES1.xml.gz">x</a> <a href="epg_ripper_CA2.xml">x</a> <a href="epg_ripper_us9.xml.gz">x</a>
+    """.trimIndent()
+
+    @Test
+    fun `a country's guide files are picked out of the site's index by name`() {
+        assertEquals(listOf(GUIDE_INDEX + "epg_ripper_US2.xml.gz"), guidesIn(index, listOf("us")))
+        assertEquals(
+            listOf("epg_ripper_UK1.xml.gz", "epg_ripper_UK10.xml.gz", "epg_ripper_US2.xml.gz").map { GUIDE_INDEX + it },
+            guidesIn(index, listOf("uk", "US")),
+        )
+        assertEquals(emptyList<String>(), guidesIn(index, listOf("ca", "al", "lo")))
+        assertEquals(emptyList<String>(), guidesIn(index, emptyList()))
+        assertEquals(emptyList<String>(), guidesIn("", listOf("us")))
+        assertEquals("https://epgshare01.online/epgshare01/", GUIDE_INDEX)
+    }
+
+    @Test
+    fun `guides are looked up only for a playlist with a country to go on`() {
+        val opened = mutableListOf<String>()
+        var closed = 0
+        val open: (String) -> java.io.InputStream = { address ->
+            opened += address
+            object : ByteArrayInputStream(index.toByteArray()) {
+                override fun close() {
+                    closed++
+                }
+            }
+        }
+        assertEquals(listOf(GUIDE_INDEX + "epg_ripper_US2.xml.gz"), findGuides(country("us", 6), open))
+        assertEquals(listOf(GUIDE_INDEX), opened)
+        assertEquals(1, closed)
+        assertEquals(emptyList<String>(), findGuides(country("us", 2) + listOf(PlaylistChannel("x")), open))
+        assertEquals(1, opened.size)
     }
 }

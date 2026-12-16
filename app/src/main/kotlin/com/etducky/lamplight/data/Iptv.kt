@@ -74,6 +74,8 @@ data class GuideRead(
     val matched: Int = 0,
     /** Why reading stopped early, when it did. */
     val problem: String? = null,
+    /** The guide channel found under each name a playlist channel goes by. See [nameKey] and [baseKey]. */
+    val aliases: Map<String, String> = emptyMap(),
 )
 
 /** One guide a playlist was given, and what came of reading it. An empty address stands for a playlist with no guide at all. */
@@ -207,9 +209,65 @@ fun guideKey(id: String?): String? =
 fun nameKey(name: String?): String? =
     name.orEmpty().replace(BRACKETED, "").lowercase().filter { it.isLetterOrDigit() }.takeIf { it.isNotEmpty() }?.let { NAME_KEY + it }
 
-/** Everything the channels can be found under in a guide: their ids and their names. */
+private val FEED_WORDS = setOf("hd", "sd", "fhd", "uhd", "4k", "east", "west", "pacific", "mountain", "central", "feed")
+private val WORD_BREAK = Regex("""[^\p{L}\p{N}]+""")
+private const val BASE_KEY = "base:"
+
+/**
+ * A channel's name without the words at its end that say which feed it is, such as East or HD. The
+ * feeds of one channel share this, so a feed the guide does not list can take the schedule of one
+ * it does. Times can then be off by the hours between the feeds.
+ */
+fun baseKey(name: String?): String? {
+    val words = name.orEmpty().replace(BRACKETED, " ").lowercase().split(WORD_BREAK).filter { it.isNotEmpty() }
+    return words.dropLastWhile { it in FEED_WORDS }.joinToString("").takeIf { it.isNotEmpty() }?.let { BASE_KEY + it }
+}
+
+/** Everything the channels can be found under in a guide: their ids, their names, and their names without the feed. */
 fun guideKeys(channels: List<PlaylistChannel>): Set<String> =
-    channels.flatMap { listOfNotNull(guideKey(it.guideId), nameKey(it.name)) }.toSet()
+    channels.flatMap { listOfNotNull(guideKey(it.guideId), nameKey(it.name), baseKey(it.name)) }.toSet()
+
+/** The site whose index of guide files is read to find a guide for a playlist that names none. */
+const val GUIDE_INDEX = "https://epgshare01.online/epgshare01/"
+private val COUNTRY_ID = Regex("""\.([a-z]{2})$""")
+private val GUIDE_FILE = Regex("""epg_ripper_([A-Z]{2})\d+\.xml\.gz""")
+private const val MOST_COUNTRIES = 3
+private const val FEWEST_CHANNELS = 5
+
+/**
+ * The countries a playlist's channels are from, read from the country code that ends a channel's
+ * id, as in "News.us". Those with the most channels come first. A country with only a few channels
+ * is left out, as is everything past the third, so that a guide is not fetched for a handful of channels.
+ */
+fun playlistCountries(channels: List<PlaylistChannel>): List<String> =
+    channels.mapNotNull { COUNTRY_ID.find(it.guideId.orEmpty().substringBefore('@').lowercase())?.groupValues?.get(1) }
+        .groupingBy { it }.eachCount().entries
+        .filter { it.value >= FEWEST_CHANNELS }.sortedByDescending { it.value }.take(MOST_COUNTRIES).map { it.key }
+
+/**
+ * The addresses of the guide files for some countries, out of the text of the site's index. A
+ * country's file is named for its code and a number, which the site changes from time to time, so
+ * the name is read from the index and never assumed.
+ */
+fun guidesIn(index: String, countries: List<String>): List<String> {
+    val files = GUIDE_FILE.findAll(index).distinctBy { it.value }.toList()
+    return countries.flatMap { country -> files.filter { it.groupValues[1] == country.uppercase() } }.map { GUIDE_INDEX + it.value }
+}
+
+/** Finds guides for a playlist that names none, from the countries of its channels. Nothing is opened for a playlist with no country to go on. */
+fun findGuides(channels: List<PlaylistChannel>, open: (String) -> InputStream): List<String> {
+    val countries = playlistCountries(channels)
+    return listOfNotNull(GUIDE_INDEX.takeIf { countries.isNotEmpty() }).flatMap { address ->
+        open(address).use { stream -> guidesIn(stream.bufferedReader().readText(), countries) }
+    }
+}
+
+/** The names found in several guides, as one list. The first guide to give a name keeps it. */
+fun mergedAliases(reads: List<GuideRead>): Map<String, String> {
+    val merged = LinkedHashMap<String, String>()
+    reads.forEach { read -> read.aliases.forEach { (name, channel) -> merged.putIfAbsent(name, channel) } }
+    return merged
+}
 
 /** XMLTV writes times as 20261210190000 +0100. A time with no offset is taken as UTC. */
 fun parseXmltvTime(text: String?): Instant? {
@@ -245,7 +303,7 @@ fun readXmltv(stream: InputStream, wanted: Set<String>, from: Instant, to: Insta
     } catch (e: IOException) {
         "The download stopped part way through."
     }
-    return GuideRead(reader.entries, reader.seen.size, reader.matched.size, problem)
+    return GuideRead(reader.entries, reader.seen.size, reader.matched.size, problem, reader.aliases)
 }
 
 private class GuideReader(private val wanted: Set<String>, private val from: Instant, private val to: Instant) : DefaultHandler() {
@@ -255,8 +313,9 @@ private class GuideReader(private val wanted: Set<String>, private val from: Ins
     val seen = HashSet<String>()
     val matched = HashSet<String>()
 
-    /** Guide channels that are wanted by name and not by id, each with the name key it is wanted under. */
-    private val byName = HashMap<String, String>()
+    /** The first guide channel found under each name the playlist's channels go by, and those guide channels. */
+    val aliases = LinkedHashMap<String, String>()
+    private val wantedByName = HashSet<String>()
     private var channel: String? = null
     private var current: GuideEntry? = null
     private var reading = false
@@ -295,12 +354,18 @@ private class GuideReader(private val wanted: Set<String>, private val from: Ins
         }
     }
 
-    /** A guide channel can carry several names. The first one a playlist channel goes by is kept. */
+    /**
+     * A guide channel can carry several names. Each one a playlist channel goes by, whole or without
+     * its feed, points at this guide channel unless an earlier guide channel already took that name.
+     */
     private fun named() {
-        val key = nameKey(text.toString())?.takeIf { reading && it in wanted }
-        val id = channel
-        if (key != null && id != null) byName.putIfAbsent(id, key)
+        val id = channel.takeIf { reading }
+        val name = text.toString()
         reading = false
+        if (id == null) return
+        listOfNotNull(nameKey(name), baseKey(name)).filter { it in wanted }.forEach { key ->
+            if (aliases.putIfAbsent(key, id) == null) wantedByName += id
+        }
     }
 
     private fun titled() {
@@ -311,9 +376,7 @@ private class GuideReader(private val wanted: Set<String>, private val from: Ins
     private fun keyFor(id: String?): String? {
         val key = guideKey(id) ?: return null
         seen += key
-        val found = key.takeIf { it in wanted } ?: byName[key]
-        found?.let(matched::add)
-        return found
+        return key.takeIf { it in wanted || it in wantedByName }?.also { matched += it }
     }
 
     private fun entryFrom(attributes: Attributes): GuideEntry? {
@@ -333,19 +396,26 @@ fun unzipped(stream: InputStream): InputStream {
     return if (gzip) GZIPInputStream(buffered) else buffered
 }
 
-/** Gives every channel an id of its own and turns the guide into programs the guide screen can lay out. */
-fun playlistData(channels: List<PlaylistChannel>, guide: List<GuideEntry>): PlaylistData {
+/**
+ * Gives every channel an id of its own and turns the guide into programs the guide screen can lay
+ * out. [aliases] says which guide channel each channel name stands for.
+ */
+fun playlistData(channels: List<PlaylistChannel>, guide: List<GuideEntry>, aliases: Map<String, String> = emptyMap()): PlaylistData {
     val numbered = channels.withIndex().map { (index, channel) -> channel.copy(id = "$PLAYLIST_ID_PREFIX$index") }
     // Two guides can both cover a channel. The first one read wins.
     val byKey = guide.distinctBy { it.channel to it.start }.groupBy { it.channel }
-    val programs = numbered.flatMap { channel -> entriesFor(channel, byKey).map { programFor(channel, it) } }
+    val programs = numbered.flatMap { channel -> entriesFor(channel, byKey, aliases).map { programFor(channel, it) } }
     return PlaylistData(numbered, programs)
 }
 
-/** A channel's guide is the one under its id. Only a channel whose id finds nothing is looked up by name. */
-private fun entriesFor(channel: PlaylistChannel, byKey: Map<String, List<GuideEntry>>): List<GuideEntry> {
-    val byId = guideKey(channel.guideId)?.let { byKey[it] }.orEmpty()
-    return byId.ifEmpty { nameKey(channel.name)?.let { byKey[it] }.orEmpty() }
+/**
+ * A channel's guide is the one under its id. A channel whose id finds nothing takes the guide
+ * channel of the same name, and failing that the one of the same name without its feed.
+ */
+private fun entriesFor(channel: PlaylistChannel, byKey: Map<String, List<GuideEntry>>, aliases: Map<String, String>): List<GuideEntry> {
+    val named = listOf(nameKey(channel.name), baseKey(channel.name)).map { key -> key?.let { aliases[it] } }
+    val found = (listOf(guideKey(channel.guideId)) + named).filterNotNull().map { byKey[it].orEmpty() }
+    return found.firstOrNull { it.isNotEmpty() }.orEmpty()
 }
 
 private fun programFor(channel: PlaylistChannel, entry: GuideEntry) = Item(
@@ -393,12 +463,24 @@ class PlaylistClient(private val session: Session) {
         playlists.forEach { playlist ->
             val file = fetchPlaylist(playlist.playlistUrl, ::openPlaylistAddress)
             channels += file.channels
-            reports += guideReports(playlist.name, guideAddresses(playlist.guideUrl, file.guideUrls)) { address ->
+            reports += guideReports(playlist.name, guidesFor(playlist, file)) { address ->
                 readGuide(address, file.channels, now, ::openPlaylistAddress)
             }
         }
-        val data = playlistData(channels, reports.flatMap { it.read.entries })
+        val reads = reports.map { it.read }
+        val data = playlistData(channels, reads.flatMap { it.entries }, mergedAliases(reads))
         return PlaylistData(data.channels, data.programs, reports)
+    }
+
+    /**
+     * The guides to read for a playlist: the ones entered or named in it, and otherwise, in the build
+     * made outside the app stores, the ones found for the countries of its channels. A lookup that
+     * fails costs the guide, not the channels.
+     */
+    private fun guidesFor(playlist: Playlist, file: PlaylistFile): List<String> {
+        val given = guideAddresses(playlist.guideUrl, file.guideUrls)
+        if (given.isNotEmpty() || !BuildConfig.KIOSK) return given
+        return runCatching { findGuides(file.channels, ::openPlaylistAddress) }.getOrDefault(emptyList())
     }
 }
 

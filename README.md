@@ -157,14 +157,14 @@ In Lamplight With IPTV and in the Google Play app. Lamplight supplies no channel
 
 1. Open "Live TV playlists" from the sign-in screen or Profiles, or "Playlists" inside Live TV.
 2. Enter a name and the address of an M3U playlist. The app checks that the address loads channels before saving it.
-3. Optionally enter guide addresses (XMLTV, plain or `.gz`). Several addresses can be entered, separated by spaces or commas.
+3. Optionally enter guide addresses (XMLTV, plain or `.gz`). Several addresses can be entered, separated by spaces or commas. When the field is left empty and the playlist names no guide, Lamplight With IPTV looks one up: it reads the countries from the channel ids and fetches the guide for each of the three largest from epgshare01.online.
 
 How the guide is chosen:
 
 - Addresses you enter are used.
 - With none entered, the playlist's own guide list is used when it names three or fewer (the `x-tvg-url` or `url-tvg` value on its first line).
 - A playlist that names more than three gets no guide until you enter the ones you want. The app says so when you add it.
-- Programme titles appear for channels whose `tvg-id` matches a channel id in the guide. Only letters and digits are compared, so `ABCNews.us` matches `ABC.News.us`, and a feed added after an at sign, as in `News.us@East`, is ignored. A channel whose id finds nothing is matched by its name. The guide screen says how many channels the guide covers, and how each guide did: whether its address answered, how many of the playlist's channels it knows, and whether it has anything listed for now. The guide is read from an hour ago to twelve hours ahead.
+- Programme titles appear for channels whose `tvg-id` matches a channel id in the guide. Only letters and digits are compared, so `ABCNews.us` matches `ABC.News.us`, and a feed added after an at sign, as in `News.us@East`, is ignored. A channel whose id finds nothing is matched by its name, and failing that by its name without the feed at its end, such as East or HD. A feed matched that way shows another feed's schedule, which can be off by the hours between them. The guide screen says how many channels the guide covers, and how each guide did: whether its address answered, how many of the playlist's channels it knows, and whether it has anything listed for now. The guide is read from an hour ago to twelve hours ahead.
 
 Other details:
 

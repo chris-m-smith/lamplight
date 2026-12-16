@@ -30,6 +30,8 @@ Hard limits, checked by the Store build workflow:
 - A `.full` build is never uploaded to a store.
 - Store listings, screenshots and release notes never name or link a playlist source.
 
+Looking up a guide for a playlist that names none is in the Lamplight With IPTV build only, behind `BuildConfig.KIOSK`. It contacts epgshare01.online, and no store build may.
+
 Guard anything that belongs to one variant with `BuildConfig.IPTV` or `BuildConfig.KIOSK`. Store builds ask for the network permission only. Keep it that way unless the owner decides otherwise.
 
 ## Where things are
