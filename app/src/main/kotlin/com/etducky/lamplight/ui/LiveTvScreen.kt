@@ -39,6 +39,7 @@ import com.etducky.lamplight.data.friendlyMessage
 import com.etducky.lamplight.data.GuideSlot
 import com.etducky.lamplight.data.Item
 import com.etducky.lamplight.data.guideSlots
+import com.etducky.lamplight.data.guideSummary
 import com.etducky.lamplight.data.parseInstant
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CancellationException
@@ -65,6 +66,8 @@ private data class LiveTv(
     val fromPlaylists: Map<String, PlaylistChannel> = emptyMap(),
     /** Set when the playlists could not be loaded. The server's channels still show. */
     val playlistProblem: String? = null,
+    /** One line for each playlist guide, saying how it did. */
+    val guideNotes: List<String> = emptyList(),
 ) {
     val groups: List<String> get() = fromPlaylists.values.mapNotNull { it.group }.distinct().sorted()
 
@@ -99,6 +102,7 @@ private suspend fun loadLiveTv(app: LamplightApp): LiveTv = coroutineScope {
         start = start,
         end = end,
         fromPlaylists = extra?.channels.orEmpty().associateBy { it.id },
+        guideNotes = extra?.guides.orEmpty().map(::guideSummary),
         playlistProblem = lists.exceptionOrNull()?.let { "The playlists could not be loaded: ${friendlyMessage(it)}" },
     )
 }
@@ -211,7 +215,10 @@ private fun GuideHeader(tv: LiveTv, noFavorites: Boolean) {
     Column(Modifier.padding(horizontal = SCREEN_PADDING, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Guide   ${clockTime(tv.start)} to ${clockTime(tv.end)}", style = MaterialTheme.typography.titleMedium)
         val covered = tv.channels.filter { tv.programs[it.id].orEmpty().isNotEmpty() }.size
-        if (covered < tv.channels.size) Text("The guide has programs for $covered of ${tv.channels.size} channels.", color = Mist)
+        if (covered < tv.channels.size) {
+            Text("The guide has programs for $covered of ${tv.channels.size} channels.", color = Mist)
+            tv.guideNotes.forEach { Text(it, color = Mist) }
+        }
         if (noFavorites) Text("No favorite channels here yet. Turn off Favorites only, then press the star beside a channel.", color = Mist)
     }
 }

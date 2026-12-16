@@ -6,8 +6,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
+import org.xml.sax.SAXException
 import org.xml.sax.helpers.DefaultHandler
 import java.io.BufferedInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.StringReader
 import java.time.Duration
@@ -60,7 +62,45 @@ data class GuideEntry(val channel: String, val start: Instant, val end: Instant,
 class PlaylistFile(val channels: List<PlaylistChannel>, val guideUrls: List<String>)
 
 @DoNotMutate
-class PlaylistData(val channels: List<PlaylistChannel>, val programs: List<Item>)
+class PlaylistData(val channels: List<PlaylistChannel>, val programs: List<Item>, val guides: List<GuideReport> = emptyList())
+
+/** What came of reading one guide file: the programmes kept, and enough about the rest to say why there are few or none. */
+@DoNotMutate
+data class GuideRead(
+    val entries: List<GuideEntry> = emptyList(),
+    /** How many channels the guide has programmes for. */
+    val channels: Int = 0,
+    /** How many of those are channels of the playlist. */
+    val matched: Int = 0,
+    /** Why reading stopped early, when it did. */
+    val problem: String? = null,
+)
+
+/** One guide a playlist was given, and what came of reading it. An empty address stands for a playlist with no guide at all. */
+@DoNotMutate
+data class GuideReport(val playlist: String, val address: String, val read: GuideRead)
+
+/** The site a guide comes from, which is enough to tell guides apart on screen. */
+private fun siteOf(address: String): String = address.substringAfter("://").substringBefore('/')
+
+/**
+ * One line that says how a guide did, for the guide screen. It tells apart the ways a guide comes
+ * up empty: no address, an address that does not answer, a guide for other channels, and a guide
+ * with nothing scheduled now.
+ */
+fun guideSummary(report: GuideReport): String {
+    val read = report.read
+    val guide = "The guide from ${siteOf(report.address)}"
+    val stopped = read.problem?.let { " Reading stopped early: $it" }.orEmpty()
+    return when {
+        report.address.isBlank() -> "${report.playlist} has no guide address. Add one under Live TV playlists."
+        read.channels == 0 && read.problem != null -> "$guide could not be read. ${read.problem}"
+        read.channels == 0 -> "$guide holds no programmes."
+        read.matched == 0 -> "$guide covers ${read.channels} channels, and none of them are in ${report.playlist}.$stopped"
+        read.entries.isEmpty() -> "$guide knows ${read.matched} of the channels in ${report.playlist}, with nothing listed for the coming hours. It may be out of date.$stopped"
+        else -> "$guide has programs for ${read.matched} of the channels in ${report.playlist}.$stopped"
+    }
+}
 
 /**
  * Reads an M3U playlist. A channel is an #EXTINF line followed by its address. The first line can
@@ -187,8 +227,30 @@ fun parseXmltv(stream: InputStream, wanted: Set<String>, from: Instant, to: Inst
     return reader.entries
 }
 
+/**
+ * Reads a guide as [parseXmltv] does, and keeps what was read when the file turns out to be damaged
+ * or the download stops part way. Large guides from the web often are, and the part before the
+ * damage is still good.
+ */
+fun readXmltv(stream: InputStream, wanted: Set<String>, from: Instant, to: Instant): GuideRead {
+    val reader = GuideReader(wanted, from, to)
+    val problem = try {
+        SAXParserFactory.newInstance().newSAXParser().parse(stream, reader)
+        null
+    } catch (e: SAXException) {
+        "The file is damaged part way through."
+    } catch (e: IOException) {
+        "The download stopped part way through."
+    }
+    return GuideRead(reader.entries, reader.seen.size, reader.matched.size, problem)
+}
+
 private class GuideReader(private val wanted: Set<String>, private val from: Instant, private val to: Instant) : DefaultHandler() {
     val entries = mutableListOf<GuideEntry>()
+
+    /** Every channel the guide has programmes for, and the ones among them that the playlist has. */
+    val seen = HashSet<String>()
+    val matched = HashSet<String>()
 
     /** Guide channels that are wanted by name and not by id, each with the name key it is wanted under. */
     private val byName = HashMap<String, String>()
@@ -245,7 +307,10 @@ private class GuideReader(private val wanted: Set<String>, private val from: Ins
 
     private fun keyFor(id: String?): String? {
         val key = guideKey(id) ?: return null
-        return key.takeIf { it in wanted } ?: byName[key]
+        seen += key
+        val found = key.takeIf { it in wanted } ?: byName[key]
+        found?.let(matched::add)
+        return found
     }
 
     private fun entryFrom(attributes: Attributes): GuideEntry? {
@@ -321,22 +386,45 @@ class PlaylistClient(private val session: Session) {
     private fun fetchAll(playlists: List<Playlist>): PlaylistData {
         val now = Instant.now()
         val channels = mutableListOf<PlaylistChannel>()
-        val guide = mutableListOf<GuideEntry>()
+        val reports = mutableListOf<GuideReport>()
         playlists.forEach { playlist ->
             val file = fetchPlaylist(playlist.playlistUrl, ::openPlaylistAddress)
             channels += file.channels
-            // A guide that fails to load costs the guide, not the channels.
-            guideAddresses(playlist.guideUrl, file.guideUrls).forEach { address ->
-                guide += runCatching { fetchGuide(address, file.channels, now, ::openPlaylistAddress) }.getOrDefault(emptyList())
+            reports += guideReports(playlist.name, guideAddresses(playlist.guideUrl, file.guideUrls)) { address ->
+                readGuide(address, file.channels, now, ::openPlaylistAddress)
             }
         }
-        return playlistData(channels, guide)
+        val data = playlistData(channels, reports.flatMap { it.read.entries })
+        return PlaylistData(data.channels, data.programs, reports)
     }
 }
 
 /** Reads the playlist at an address. Used when adding a playlist too, to check the address works. */
 fun fetchPlaylist(url: String, open: (String) -> InputStream): PlaylistFile =
     open(url).use { stream -> readPlaylist(unzipped(stream).bufferedReader().lineSequence()) }
+
+/**
+ * Reads each of a playlist's guides and says how each did. A guide that fails to load costs the
+ * guide, not the channels, and the failure is kept so the guide screen can say what happened. A
+ * playlist with no guide gets one report with an empty address.
+ */
+fun guideReports(playlist: String, addresses: List<String>, read: (String) -> GuideRead): List<GuideReport> {
+    val reports = addresses.map { address ->
+        val result = try {
+            read(address)
+        } catch (e: IOException) {
+            GuideRead(problem = friendlyMessage(e))
+        } catch (e: RuntimeException) {
+            GuideRead(problem = "The address is not one that can be opened.")
+        }
+        GuideReport(playlist, address, result)
+    }
+    return reports.ifEmpty { listOf(GuideReport(playlist, "", GuideRead())) }
+}
+
+/** Reads the part of a guide that covers the channels from an hour ago to twelve hours ahead, keeping what was read if the file gives out. */
+fun readGuide(url: String, channels: List<PlaylistChannel>, now: Instant, open: (String) -> InputStream): GuideRead =
+    open(url).use { stream -> readXmltv(unzipped(stream), guideKeys(channels), now.minus(GUIDE_BEHIND), now.plus(GUIDE_AHEAD)) }
 
 /** Reads the part of a playlist's guide that covers its channels from an hour ago to twelve hours ahead. */
 fun fetchGuide(url: String, channels: List<PlaylistChannel>, now: Instant, open: (String) -> InputStream): List<GuideEntry> {
