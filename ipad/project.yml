@@ -43,6 +43,11 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LamplightPlaylists: $(LAMPLIGHT_PLAYLISTS)
+        # lamplight:// opens the app, so a launcher such as Duckling can open it.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.etducky.lamplight
+            CFBundleURLSchemes:
+              - lamplight
         UILaunchScreen: {}
         UIAppFonts:
           - Barlow-Regular.ttf
