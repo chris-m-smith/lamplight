@@ -72,6 +72,8 @@ fun PlexMeta.toItem(): Item {
         chapters = markers.flatMap { it.toChapters() },
         art = artPaths(),
         mediaPath = part?.key,
+        premiereDate = originallyAvailableAt,
+        communityRating = audienceRating,
     ).withParents(this)
 }
 

@@ -110,6 +110,17 @@ fun streamDetail(plan: StreamPlan): String = listOfNotNull(
     "The server offered no converted stream, so Lamplight asked for one by address.".takeIf { plan.built },
 ).joinToString(" ")
 
+/**
+ * What the player is waiting for when a title has been asked for and nothing has played yet. A
+ * converted stream starts only once the server has made the first part of it, which is slow for
+ * large files and on a busy server.
+ */
+fun waitingFor(plan: StreamPlan): String = when {
+    plan.local -> "Waiting for the channel to answer."
+    plan.isTranscode -> "The server is converting this title for this device. It starts once the first part is ready."
+    else -> "Waiting for the server to send the file."
+}
+
 /** Raised when the server's answer rules playback out, with a sentence that says why. */
 class PlaybackRefused(message: String) : Exception(message)
 

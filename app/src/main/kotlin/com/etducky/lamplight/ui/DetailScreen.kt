@@ -295,6 +295,14 @@ private fun EpisodeRow(seriesId: String, seasonId: String, nextUpId: String?, op
                     )
                 }
             }
+            // When the episode under the remote aired, how long it runs and how it scored.
+            Text(
+                text = focused?.facts.orEmpty(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = SCREEN_PADDING),
+            )
             Text(
                 text = focused?.overview.orEmpty(),
                 maxLines = 2,

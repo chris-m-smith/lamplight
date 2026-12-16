@@ -106,6 +106,7 @@ An address with no port, or with port 443, is treated as https.
 
 - Movie and episode pages with resume, start over, watched, favorite, and audio and subtitle pickers. The picks apply to direct streams and to server transcodes.
 - A title's page has a Trailer button when the server lists a trailer. A trailer file on the server plays in the app's player. A trailer on YouTube plays in YouTube's embedded player inside the app (Emby and Jellyfin).
+- Under each title: the day it was released or aired, rating, length, audience score and genres. A series shows the years it ran and its network. The episode under the remote shows the same line.
 - An episode's page has "Go to series", and its "More like this" row shows titles like its series.
 - Series pages with seasons and episodes, and a "More like this" row below the episodes. In the episode row, Select plays and holding Select opens the episode's page.
 - A version picker when the server holds a title more than once, for example in 4K and in 1080p.
@@ -122,6 +123,7 @@ An address with no port, or with port 443, is treated as https.
 - Audio passthrough for Dolby and DTS when the TV or receiver reports support.
 - Progress reporting, so resume and watched state stay in sync with other clients.
 - A stream that fails says what the server answered, such as error 404.
+- A title that has not started after a few seconds says what it is waiting for, such as the server converting it.
 
 **Search by voice**
 
@@ -141,7 +143,7 @@ An address with no port, or with port 443, is treated as https.
 
 **Discover**
 
-- Connect a Seerr requests server to see what is popular, watch what is already on your server, and request the rest. Filter chips narrow it to movies or series, to what is on your server, to a genre, to a streaming service, or to your watchlist on the requests server. Requested titles appear in the rest of the app only once they have arrived.
+- Connect a Seerr requests server to see what is popular, watch what is already on your server, and request the rest. Filter chips narrow it to movies or series, to what is on your server, to a genre, to a streaming service, or to your watchlist on the requests server. Requested titles appear in the rest of the app only once they have arrived. When the requests server turns a request down, the title's page shows the reason it gave.
 
 **Tablets and phones**
 

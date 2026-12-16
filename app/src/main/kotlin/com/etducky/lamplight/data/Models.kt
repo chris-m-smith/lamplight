@@ -92,7 +92,20 @@ data class Item(
     /** Set only for titles from the requests server, whose pictures are full web addresses. */
     @Transient val remoteArt: ArtPaths? = null,
     @Transient val request: RequestInfo? = null,
+    /** The day a film was released or an episode first aired, as the server sends it. */
+    val premiereDate: String? = null,
+    /** The audience score out of ten. */
+    val communityRating: Double? = null,
+    val genres: List<String> = emptyList(),
+    /** For a series, the networks it is shown on. */
+    val studios: List<Studio> = emptyList(),
+    /** For a series, whether it has ended or is still being made. */
+    val status: String? = null,
 )
+
+@DoNotMutate
+@Serializable
+data class Studio(val name: String = "")
 
 /** A titled row of items, such as "Because you watched Northbound". */
 @DoNotMutate
@@ -169,10 +182,6 @@ val Item.similarSource: String get() = ownSeriesId ?: id
 val Item.episodeCode: String? get() = indexNumber?.let { "S${parentIndexNumber ?: 1}E$it" }
 
 val Item.resumeTicks: Long get() = userData?.playbackPositionTicks ?: 0L
-
-/** Year, rating and length on one line, for under a title. */
-val Item.facts: String
-    get() = listOfNotNull(productionYear?.toString(), officialRating, runTimeTicks?.let(::formatRuntime)).joinToString("     ")
 
 /** "20 min left" for something started, otherwise its length. */
 val Item.timeLeft: String

@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.widthIn
 import com.etducky.lamplight.data.playbackNotice
 import com.etducky.lamplight.data.triesConversion
+import com.etducky.lamplight.data.waitingFor
 import com.etducky.lamplight.data.codecsFor
 import com.etducky.lamplight.data.containerOf
 import kotlinx.coroutines.async
@@ -93,6 +94,8 @@ private const val POSITION_POLL_MS = 500L
 private const val SEEK_READOUT_MS = 1500L
 private const val COUNTDOWN_SECONDS = 10
 private const val ONE_SECOND_MS = 1000L
+private const val WAIT_BEFORE_NOTICE_MS = 4000L
+private const val WAIT_CHECK_MS = 500L
 private const val OPTIONS_HINT = "Audio track, picture size, resolution and frame rate: press Menu, or press Up once these controls have gone."
 
 private val TOP_SCRIM = Brush.verticalGradient(listOf(Ink.copy(alpha = 0.85f), Color.Transparent))
@@ -205,6 +208,7 @@ private fun Playback(
 
     val position by positionOf(player)
     val clock by clockOf(player)
+    val waiting by waitingNotice(player, plan)
     Box(Modifier.fillMaxSize()) {
         if (controlsShown) {
             TitleOverlay(item, streamSummary(plan, player.videoFormat, decoder, framesShown(player)), clock) { optionsOpen = true }
@@ -212,7 +216,7 @@ private fun Playback(
         SeekLayer(lastSeek, controlsShown, positionText(position, player.duration), clock)
         if (introOffered(intro, position, controlsShown, optionsOpen)) SkipIntroButton(onSkip = { player.skipPast(intro) })
         ChannelBanner(item.name.takeIf { leave.onZap != null })
-        error?.let { Notice(it) }
+        (error ?: waiting)?.let { Notice(it) }
         OptionsLayer(item, choice, clock, optionsOpen, controlsShown, onClose = { optionsOpen = false }, onPick = restartWith)
     }
 }
@@ -444,6 +448,20 @@ private fun TitleOverlay(item: Item, summary: String, clock: String, onOptions: 
         if (!LocalIsTv.current) PillButton(onClick = onOptions) { Text("Options") }
         Text(clock, style = MaterialTheme.typography.titleLarge)
     }
+}
+
+/**
+ * Says what the player is waiting for when a title has not started after a few seconds, so a slow
+ * start is explained. It goes away once the title plays, ends or fails.
+ */
+@Composable
+private fun waitingNotice(player: Player, plan: StreamPlan): State<String?> = produceState<String?>(null, player) {
+    delay(WAIT_BEFORE_NOTICE_MS)
+    while (player.playbackState == Player.STATE_BUFFERING && player.playerError == null) {
+        value = waitingFor(plan)
+        delay(WAIT_CHECK_MS)
+    }
+    value = null
 }
 
 /** A playback problem, on a panel so it reads over the picture and beside the player's controls. */

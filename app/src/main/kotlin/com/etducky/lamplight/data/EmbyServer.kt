@@ -150,7 +150,11 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
     override suspend fun seasons(seriesId: String): List<Item> = page("/Shows/$seriesId/Seasons").items
 
     override suspend fun episodes(seriesId: String, seasonId: String): List<Item> =
-        page("/Shows/$seriesId/Episodes") { parameter("SeasonId", seasonId) }.items
+        page("/Shows/$seriesId/Episodes") {
+            parameter("SeasonId", seasonId)
+            // Asked for by name so that each episode's line can show when it aired and how it scored.
+            url.parameters["Fields"] = "Overview,PremiereDate,CommunityRating"
+        }.items
 
     override suspend fun nextEpisode(episode: Item): Item? {
         val seriesId = episode.seriesId.takeIf { episode.isEpisode } ?: return null

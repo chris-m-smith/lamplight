@@ -30,6 +30,8 @@ private const val TMDB_IMAGES = "https://image.tmdb.org/t/p"
 private const val RECENT_REQUESTS = 12
 private const val SERVICE_LIMIT = 24
 private const val MAX_PAGES_PER_LOAD = 10
+private const val FORBIDDEN = 403
+private const val TICKS_PER_MINUTE = 600_000_000L
 
 private val seerrJson = Json {
     ignoreUnknownKeys = true
@@ -136,6 +138,14 @@ data class SeerrTitle(
     val releaseDate: String? = null,
     val firstAirDate: String? = null,
     val mediaInfo: SeerrMediaInfo? = null,
+    /** The rest is sent for one title looked up on its own, and left out of lists. */
+    val voteAverage: Double? = null,
+    val genres: List<SeerrNamed> = emptyList(),
+    /** A film's length in minutes. */
+    val runtime: Int? = null,
+    val status: String? = null,
+    val lastAirDate: String? = null,
+    val networks: List<SeerrNamed> = emptyList(),
 )
 
 /** The library id is filled in once the title is on the media server. Its name depends on the server kind. */
@@ -162,7 +172,7 @@ data class SeerrSettings(
 
 @DoNotMutate
 @Serializable
-private data class SeerrError(val message: String? = null)
+private data class SeerrError(val message: String? = null, val error: String? = null)
 
 @DoNotMutate
 @Serializable
@@ -219,9 +229,31 @@ fun SeerrTitle.toItem(): Item = Item(
     type = if (mediaType == "tv") "Series" else "Movie",
     overview = overview,
     productionYear = (releaseDate ?: firstAirDate)?.take(4)?.toIntOrNull(),
+    runTimeTicks = runtime?.takeIf { it > 0 }?.let { it * TICKS_PER_MINUTE },
+    endDate = lastAirDate,
     remoteArt = ArtPaths(tmdbImage("w342", posterPath), tmdbImage("w780", backdropPath), tmdbImage("w1280", backdropPath)),
     request = RequestInfo(state(), libraryId()),
+    premiereDate = releaseDate ?: firstAirDate,
+    communityRating = voteAverage,
+    genres = genres.map { it.name },
+    studios = networks.map { Studio(it.name) },
+    status = status,
 )
+
+/**
+ * What to say when the requests server turns a request down. Its own reason is passed on when it
+ * gives one, since it knows whether the account may not ask, has asked for too much, or the title
+ * is blocked.
+ */
+fun requestProblem(status: Int, reason: String?): String {
+    val said = reason.orEmpty().trim()
+    return when {
+        said.isNotEmpty() -> "The requests server did not take the request. It said: $said"
+        status == FORBIDDEN ->
+            "The requests server did not take the request (error 403). Your account there may not be allowed to make requests, or may have reached its limit."
+        else -> "The requests server did not take the request (error $status)."
+    }
+}
 
 /** Picks the session cookie out of a sign-in answer. */
 fun sessionCookie(setCookieHeaders: List<String>): String? =
@@ -272,10 +304,14 @@ class SeerrClient(private val session: Session) {
 
     /** The server's own explanation when it gives one, since a bare status number says little. */
     private suspend fun signInProblem(response: HttpResponse): String {
-        val reason = runCatching { response.body<SeerrError>().message }.getOrNull()
+        val reason = reasonIn(response)
         val detail = reason ?: "status ${response.status.value}"
         return "The requests server did not sign you in ($detail). Check the email or username and the password."
     }
+
+    /** The server's own words for why it said no. It uses one of two names for them, depending on what refused. */
+    private suspend fun reasonIn(response: HttpResponse): String? =
+        runCatching { response.body<SeerrError>() }.getOrNull()?.let { it.message ?: it.error }
 
     fun signOut() {
         session.seerrCookie = ""
@@ -340,11 +376,13 @@ class SeerrClient(private val session: Session) {
 
     /** Asks for a movie, or for every season of a series, in the standard or the 4K version. */
     suspend fun request(mediaType: String, id: Int, is4k: Boolean) {
-        client.post {
+        val response = client.post {
+            expectSuccess = false
             seerr("/request")
             contentType(ContentType.Application.Json)
             setBody(SeerrNewRequest(mediaType, id, seasons = "all".takeIf { mediaType == "tv" }, is4k = is4k))
         }
+        if (!response.status.isSuccess()) error(requestProblem(response.status.value, reasonIn(response)))
     }
 
     private suspend fun titles(path: String, configure: HttpRequestBuilder.() -> Unit = {}): List<SeerrTitle> {

@@ -62,6 +62,8 @@ data class PlexMeta(
     val grandparentArt: String? = null,
     @SerialName("Media") val media: List<PlexMedia> = emptyList(),
     @SerialName("Marker") val markers: List<PlexMarker> = emptyList(),
+    val originallyAvailableAt: String? = null,
+    val audienceRating: Double? = null,
 )
 
 @DoNotMutate
