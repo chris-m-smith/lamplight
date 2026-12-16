@@ -96,7 +96,7 @@ private const val COUNTDOWN_SECONDS = 10
 private const val ONE_SECOND_MS = 1000L
 private const val WAIT_BEFORE_NOTICE_MS = 4000L
 private const val WAIT_CHECK_MS = 500L
-private const val OPTIONS_HINT = "Audio track, picture size, resolution and frame rate: press Menu, or press Up once these controls have gone."
+private const val OPTIONS_HINT = "Audio, subtitles, picture size, resolution and frame rate: pick the gear, press Menu, or press Up once these controls have gone."
 
 private val TOP_SCRIM = Brush.verticalGradient(listOf(Ink.copy(alpha = 0.85f), Color.Transparent))
 
@@ -196,6 +196,7 @@ private fun Playback(
                 zaps(event, controlsShown, optionsOpen, leave.onZap) ||
                 playerKey(event, optionsOpen, controlsShown, player, onOptions = { optionsOpen = true }, onSeek = { lastSeek = it })
         }
+        stage.onOptions = { optionsOpen = true }
         onDispose {
             stage.hide(player)
             player.removeAnalyticsListener(decoderWatch)
@@ -212,6 +213,7 @@ private fun Playback(
     val position by positionOf(player)
     val clock by clockOf(player)
     val waiting by waitingNotice(player, plan)
+    val subtitles by rememberSubtitleOptions(player)
     Box(Modifier.fillMaxSize()) {
         if (controlsShown) {
             TitleOverlay(item, streamSummary(plan, player.videoFormat, decoder, framesShown(player)), clock) { optionsOpen = true }
@@ -220,7 +222,7 @@ private fun Playback(
         if (introOffered(intro, position, controlsShown, optionsOpen)) SkipIntroButton(onSkip = { player.skipPast(intro) })
         ChannelBanner(item.name.takeIf { leave.onZap != null })
         (error ?: waiting)?.let { Notice(it) }
-        OptionsLayer(item, choice, clock, optionsOpen, controlsShown, onClose = { optionsOpen = false }, onPick = restartWith)
+        OptionsLayer(item, choice, PanelState(clock, subtitles, optionsOpen, controlsShown), onClose = { optionsOpen = false }, onPick = restartWith)
     }
 }
 
@@ -229,15 +231,8 @@ private fun Playback(
  * picture first. Only a bare picture leaves the player.
  */
 @Composable
-private fun OptionsLayer(
-    item: Item,
-    choice: TrackChoice,
-    clock: String,
-    open: Boolean,
-    controlsShown: Boolean,
-    onClose: () -> Unit,
-    onPick: (TrackChoice) -> Unit,
-) {
+private fun OptionsLayer(item: Item, choice: TrackChoice, panel: PanelState, onClose: () -> Unit, onPick: (TrackChoice) -> Unit) {
+    val (clock, subtitles, open, controlsShown) = panel
     val stage = LocalVideoStage.current
     val close = {
         onClose()
@@ -246,11 +241,14 @@ private fun OptionsLayer(
     BackHandler(enabled = controlsShown && !open) { stage.hideControls() }
     BackHandler(enabled = open, onBack = close)
     if (open) {
-        PlayerOptions(item, choice, clock, app().api.limitsFrameRate) { wanted ->
+        PlayerOptions(item, choice, clock, app().api.limitsFrameRate, subtitles) { wanted ->
             if (wanted == choice) close() else onPick(wanted)
         }
     }
 }
+
+/** What the options panel shows that comes from the player and the screen around it. */
+private data class PanelState(val clock: String, val subtitles: List<SubtitleOption>, val open: Boolean, val controlsShown: Boolean)
 
 private fun streamSource(plan: StreamPlan): String = when {
     plan.local -> "Playlist channel"

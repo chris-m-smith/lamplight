@@ -111,6 +111,17 @@ fun streamDetail(plan: StreamPlan): String = listOfNotNull(
 ).joinToString(" ")
 
 /**
+ * What to call a subtitle track in the options panel: the name the file gives it, or else its
+ * language, or else its place in the list. Files often leave the name out, and write the language
+ * as a code such as "eng" or "und" for unknown.
+ */
+fun subtitleName(label: String?, language: String?, place: Int): String {
+    val code = language.orEmpty().trim().takeIf { it.isNotEmpty() && it != "und" }
+    val spoken = code?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH) }?.takeIf { it.isNotBlank() }
+    return label?.trim()?.takeIf { it.isNotEmpty() } ?: spoken ?: "Subtitles ${place + 1}"
+}
+
+/**
  * What the player is waiting for when a title has been asked for and nothing has played yet. A
  * converted stream starts only once the server has made the first part of it, which is slow for
  * large files and on a busy server.

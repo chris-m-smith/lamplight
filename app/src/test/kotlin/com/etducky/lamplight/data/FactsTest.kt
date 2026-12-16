@@ -119,6 +119,18 @@ class FactsTest {
     }
 
     @Test
+    fun `a subtitle track goes by its name, or its language, or its place`() {
+        assertEquals("English (SDH)", subtitleName(" English (SDH) ", "eng", 0))
+        assertEquals("English", subtitleName(null, "eng", 0))
+        assertEquals("English", subtitleName("", "en", 3))
+        assertEquals("Spanish", subtitleName("   ", " es ", 0))
+        assertEquals("Subtitles 1", subtitleName(null, null, 0))
+        assertEquals("Subtitles 3", subtitleName(null, "und", 2))
+        assertEquals("Subtitles 2", subtitleName("", "  ", 1))
+        assertEquals("Subtitles 1", subtitleName(null, "not a language", 0))
+    }
+
+    @Test
     fun `a slow start says what is being waited for`() {
         val plan = StreamPlan("7", "https://media.example.com/v", false, "ms", null, null, emptyList())
         assertEquals("Waiting for the server to send the file.", waitingFor(plan))

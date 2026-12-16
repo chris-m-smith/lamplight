@@ -42,6 +42,9 @@ class VideoStage(private val view: PlayerView, private val front: View) {
     var pictureShown by mutableStateOf(PictureFit.ORIGINAL)
         private set
 
+    /** What the gear in the controls does while a video is up. */
+    var onOptions: (() -> Unit)? = null
+
     /** The player whose picture is up. */
     private var owner: Player? = null
 
@@ -50,7 +53,11 @@ class VideoStage(private val view: PlayerView, private val front: View) {
 
     init {
         styleControls()
-        view.setShowSubtitleButton(true)
+        // Subtitles are picked in the options panel, with audio and picture size, so the stock
+        // subtitle button is left out. The gear opens that panel in place of the stock menu, whose
+        // audio list does nothing for streams the server prepares.
+        view.setShowSubtitleButton(false)
+        view.findViewById<View>(R.id.exo_settings)?.setOnClickListener { onOptions?.invoke() }
         view.setBackgroundColor(Color.BLACK)
         view.isFocusable = true
         view.isFocusableInTouchMode = true
@@ -92,6 +99,7 @@ class VideoStage(private val view: PlayerView, private val front: View) {
         if (owner !== player) return
         owner = null
         keys = null
+        onOptions = null
         view.setControllerVisibilityListener(null as PlayerView.ControllerVisibilityListener?)
         view.player = null
         view.keepScreenOn = false
