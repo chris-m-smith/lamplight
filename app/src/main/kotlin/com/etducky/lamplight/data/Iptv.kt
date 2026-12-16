@@ -192,10 +192,13 @@ private val BRACKETED = Regex("""\([^)]*\)|\[[^\]]*]""")
 private const val NAME_KEY = "name:"
 
 /**
- * A guide id as it is compared. Playlists and guides write the same id in different case, and a
- * playlist can add which feed of the channel it is after an at sign, as in "News.us@East".
+ * A guide id as it is compared. Playlists and guides write the same channel's id in different
+ * ways: in different case, with or without dots between the words, as in "ABCNews.us" and
+ * "ABC.News.us", and with the feed added after an at sign, as in "News.us@East". Only the letters
+ * and digits before any at sign are compared.
  */
-fun guideKey(id: String?): String? = id?.trim()?.lowercase()?.substringBefore('@')?.takeIf { it.isNotEmpty() }
+fun guideKey(id: String?): String? =
+    id?.substringBefore('@')?.lowercase()?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() }
 
 /**
  * A channel's name as it is compared, for a channel the guide knows under another id. Notes in

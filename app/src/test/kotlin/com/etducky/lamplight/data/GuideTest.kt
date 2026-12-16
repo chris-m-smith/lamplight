@@ -62,9 +62,12 @@ class GuideTest {
     }
 
     @Test
-    fun `guide ids are compared without case, spaces or the feed a playlist adds`() {
-        assertEquals("abcnews.us", guideKey("ABCNews.us@SD"))
-        assertEquals("abcnews.us", guideKey("  abcnews.us "))
+    fun `guide ids are compared by their letters and digits, without the feed a playlist adds`() {
+        assertEquals("abcnewsus", guideKey("ABCNews.us@SD"))
+        assertEquals("abcnewsus", guideKey("  abcnews.us "))
+        assertEquals(guideKey("ABCNewsLive.us@East"), guideKey("ABC.News.Live.us"))
+        assertEquals("abcnewsliveus", guideKey("ABC.News.Live.us"))
+        assertEquals("a1", guideKey("A-1 @x"))
         assertEquals("a", guideKey("A@b@c"))
         assertNull(guideKey("@East"))
         assertNull(guideKey("   "))
@@ -83,7 +86,7 @@ class GuideTest {
         assertNull(nameKey(""))
         assertNull(nameKey(null))
         val channels = listOf(PlaylistChannel("News One (HD)", guideId = "News.One@East"), PlaylistChannel("Two"), PlaylistChannel("", guideId = "three"), PlaylistChannel(""))
-        assertEquals(setOf("news.one", "name:newsone", "name:two", "three"), guideKeys(channels))
+        assertEquals(setOf("newsone", "name:newsone", "name:two", "three"), guideKeys(channels))
     }
 
     private val guide = """
@@ -107,7 +110,7 @@ class GuideTest {
     @Test
     fun `a guide channel is matched by id, or else by a name the guide gives it`() {
         val channels = listOf(PlaylistChannel("News One", guideId = "news.one@East"), PlaylistChannel("Channel Two HD (1080p)", guideId = "unknown.id"))
-        assertEquals(listOf("news.one" to "By id", "name:channeltwohd" to "By name"), read(guideKeys(channels)))
+        assertEquals(listOf("newsone" to "By id", "name:channeltwohd" to "By name"), read(guideKeys(channels)))
         assertEquals(listOf("name:third" to "By name"), read(setOf("name:third")))
         assertEquals(listOf("name:channeltwohd" to "By name"), read(setOf("name:third", "name:channeltwohd")))
         assertEquals(listOf("x9" to "By name"), read(setOf("x9", "name:channeltwohd")))

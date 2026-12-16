@@ -164,7 +164,7 @@ How the guide is chosen:
 - Addresses you enter are used.
 - With none entered, the playlist's own guide list is used when it names three or fewer (the `x-tvg-url` or `url-tvg` value on its first line).
 - A playlist that names more than three gets no guide until you enter the ones you want. The app says so when you add it.
-- Programme titles appear for channels whose `tvg-id` matches a channel id in the guide. Case is ignored, and so is a feed added after an at sign, as in `News.us@East`. A channel whose id finds nothing is matched by its name. The guide screen says how many channels the guide covers, and how each guide did: whether its address answered, how many of the playlist's channels it knows, and whether it has anything listed for now. The guide is read from an hour ago to twelve hours ahead.
+- Programme titles appear for channels whose `tvg-id` matches a channel id in the guide. Only letters and digits are compared, so `ABCNews.us` matches `ABC.News.us`, and a feed added after an at sign, as in `News.us@East`, is ignored. A channel whose id finds nothing is matched by its name. The guide screen says how many channels the guide covers, and how each guide did: whether its address answered, how many of the playlist's channels it knows, and whether it has anything listed for now. The guide is read from an hour ago to twelve hours ahead.
 
 Other details:
 

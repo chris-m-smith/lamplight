@@ -60,7 +60,7 @@ class PlaylistTest {
 
     @Test
     fun `only wanted channels inside the window are kept from a guide`() {
-        val entries = parseXmltv(ByteArrayInputStream(xmltv.toByteArray()), setOf("news.one"), from, to)
+        val entries = parseXmltv(ByteArrayInputStream(xmltv.toByteArray()), setOf("newsone"), from, to)
         assertEquals(listOf("Evening News", "Weather"), entries.map { it.title })
         assertEquals(Instant.parse("2026-12-10T19:30:00Z"), entries[1].end)
     }
@@ -68,8 +68,8 @@ class PlaylistTest {
     @Test
     fun `a programme that only touches the edge of the window is left out`() {
         val edge = Instant.parse("2026-12-10T19:00:00Z")
-        assertEquals(listOf("Weather"), parseXmltv(ByteArrayInputStream(xmltv.toByteArray()), setOf("news.one"), edge, to).map { it.title })
-        assertEquals(listOf("Evening News"), parseXmltv(ByteArrayInputStream(xmltv.toByteArray()), setOf("news.one"), from, edge).map { it.title })
+        assertEquals(listOf("Weather"), parseXmltv(ByteArrayInputStream(xmltv.toByteArray()), setOf("newsone"), edge, to).map { it.title })
+        assertEquals(listOf("Evening News"), parseXmltv(ByteArrayInputStream(xmltv.toByteArray()), setOf("newsone"), from, edge).map { it.title })
     }
 
     @Test
