@@ -40,6 +40,8 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Lamplight
+        # Uses only the encryption built into iOS (HTTPS), so TestFlight and App Review do not ask for each build.
+        ITSAppUsesNonExemptEncryption: false
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LamplightPlaylists: $(LAMPLIGHT_PLAYLISTS)
