@@ -14,6 +14,7 @@ struct LamplightApp: App {
                 .environment(model)
                 .preferredColorScheme(.dark)
                 .tint(Palette.lamp)
+                .task { await prepareScreenshot(model) }
         }
     }
 }

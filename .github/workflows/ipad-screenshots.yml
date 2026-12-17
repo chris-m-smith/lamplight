@@ -1,0 +1,78 @@
+name: iPad screenshots
+
+# Captures the store screenshots from the simulator, signed in to a demo server. Run by hand.
+# The pictures are in the lamplight-ipad-screenshots artifact. Nothing here is signed.
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: Jellyfin server to sign in to
+        default: https://demo.jellyfin.org/stable
+      user:
+        description: User name on that server, with no password
+        default: demo
+      title:
+        description: Title to open for the title page picture
+        default: ""
+
+jobs:
+  screenshots:
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      APP: com.etducky.lamplight
+      SIMCTL_CHILD_LAMPLIGHT_SHOT_USER: ${{ inputs.user }}
+      SIMCTL_CHILD_LAMPLIGHT_SHOT_TITLE: ${{ inputs.title }}
+      SHOT_SERVER: ${{ inputs.server }}
+    steps:
+      # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch.
+      - name: Check out
+        run: |
+          git clone --depth 1 "https://github.com/${{ github.repository }}" .
+          git fetch --depth 1 origin "$GITHUB_REF"
+          git checkout --detach FETCH_HEAD
+      - name: Tools
+        run: which xcodegen || brew install xcodegen
+      - name: Build for the simulator
+        working-directory: ipad
+        run: |
+          xcodegen generate
+          xcodebuild build -project Lamplight.xcodeproj -scheme Lamplight \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E "error:|error :" build.log | sort -u | head -100; tail -15 build.log; exit 1; }
+          tail -3 build.log
+      - name: Start a 13 inch iPad
+        run: |
+          xcrun simctl list devices available | grep -i ipad || true
+          DEVICE=$(xcrun simctl list devices available | grep -E "iPad Pro \(?13-inch|iPad Pro 13-inch" | head -1 | grep -oE "[0-9A-F-]{36}")
+          test -n "$DEVICE"
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl ui "$DEVICE" appearance dark
+          xcrun simctl status_bar "$DEVICE" override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 || true
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          curl -sS -m 30 -o /dev/null -w "The demo server answered %{http_code}\n" "$SHOT_SERVER/System/Info/Public" || true
+      - name: Take the pictures
+        run: |
+          mkdir shots
+          xcrun simctl install "$DEVICE" ipad/build/Build/Products/Debug-iphonesimulator/Lamplight.app
+          shot() {
+            xcrun simctl launch "$DEVICE" "$APP"
+            sleep "$2"
+            xcrun simctl io "$DEVICE" screenshot "shots/$1.png"
+            xcrun simctl terminate "$DEVICE" "$APP" || true
+          }
+          # Before anyone has signed in.
+          shot 4-sign-in 20
+          export SIMCTL_CHILD_LAMPLIGHT_SHOT_SERVER="$SHOT_SERVER"
+          SIMCTL_CHILD_LAMPLIGHT_SHOT_SCREEN=home shot 1-home 60
+          SIMCTL_CHILD_LAMPLIGHT_SHOT_SCREEN=browse shot 2-library 45
+          SIMCTL_CHILD_LAMPLIGHT_SHOT_SCREEN=title shot 3-title-page 45
+          sips -g pixelWidth -g pixelHeight shots/*.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lamplight-ipad-screenshots
+          path: shots

@@ -53,6 +53,8 @@ Two workflows run on every push that touches `ipad/`. Neither signs anything.
 
 A third workflow, **iPad TestFlight** (`.github/workflows/ipad-testflight.yml`), is run by hand. It signs the app with the certificate and profile held in repository secrets and uploads it to TestFlight. Its build number is the run number. Untick "Include live TV playlists" to leave playlists out of that build.
 
+A fourth, **iPad screenshots** (`.github/workflows/ipad-screenshots.yml`), is run by hand. It signs in to a demo server in the simulator and saves pictures of the sign-in screen, Home, the library and a title page for the store listing.
+
 On a Mac with Xcode:
 
 ```
@@ -75,5 +77,5 @@ Pass a switch to `xcodebuild` as `LAMPLIGHT_PLAYLISTS=NO`. Whether playlists go 
 ## Not yet done
 
 - Nothing has run on a real iPad yet.
-- The app icon is the Android icon enlarged from 512 pixels. A 1024 pixel original would be sharper.
+- The app icon is cut from the 1920 pixel store background and enlarged by 1.4 times. A 1024 pixel original would be sharper still.
 - The lock screen shows no controls for music.
