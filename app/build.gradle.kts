@@ -92,7 +92,12 @@ detekt {
     config.setFrom(rootProject.file("config/detekt.yml"))
 }
 
+// The software sound decoder is built by tools/sound-decoder/build.sh, which the build workflows run.
+// Without the file the app still builds, and leaves those sound formats to the device and the server.
+val soundDecoder = file("libs/sound-decoder.aar")
+
 dependencies {
+    if (soundDecoder.exists()) implementation(files(soundDecoder))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

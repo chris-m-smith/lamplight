@@ -47,12 +47,35 @@ private val AUDIO_CODEC_BY_PASSTHROUGH = mapOf(
     C.ENCODING_DOLBY_TRUEHD to "truehd",
 )
 
-/** What this device reports it can decode or pass through. Each server turns it into its own request. */
+/** Sound the bundled software decoder plays when the device has no decoder of its own for it. */
+private val AUDIO_CODEC_BY_SOFTWARE_MIME = mapOf(
+    "audio/ac3" to "ac3",
+    "audio/eac3" to "eac3",
+    "audio/eac3-joc" to "eac3",
+    "audio/vnd.dts" to "dts",
+    "audio/vnd.dts.hd" to "dts",
+    "audio/true-hd" to "truehd",
+)
+
+/** What this device reports it can decode or pass through, with what the app's own decoder adds. Each server turns it into its own request. */
 fun deviceCodecs(context: Context): DeviceCodecs {
     val mimes = decoderMimes()
     val video = VIDEO_CODEC_BY_MIME.filterKeys { it in mimes }.values.toSet()
     val audio = AUDIO_CODECS_BY_MIME.filterKeys { it in mimes }.values.flatten().toSet()
-    return DeviceCodecs(video, audio + passthroughCodecs(context))
+    return DeviceCodecs(video, audio + passthroughCodecs(context) + softwareCodecs())
+}
+
+/**
+ * The sound formats the bundled software decoder can play. The decoder is asked by name and not
+ * linked against, so a build made without it, or a device that cannot load it, simply has none.
+ */
+private fun softwareCodecs(): Set<String> = try {
+    val supports = Class.forName("androidx.media3.decoder.ffmpeg.FfmpegLibrary").getMethod("supportsFormat", String::class.java)
+    AUDIO_CODEC_BY_SOFTWARE_MIME.filterKeys { supports.invoke(null, it) == true }.values.toSet()
+} catch (e: ReflectiveOperationException) {
+    emptySet()
+} catch (e: LinkageError) {
+    emptySet()
 }
 
 private fun decoderMimes(): Set<String> =

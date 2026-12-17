@@ -23,6 +23,15 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Restore the sound decoder
+        id: decoder
+        uses: actions/cache@v4
+        with:
+          path: app/libs/sound-decoder.aar
+          key: sound-decoder-${{ hashFiles('tools/sound-decoder/build.sh') }}
+      - name: Build the sound decoder
+        if: steps.decoder.outputs.cache-hit != 'true'
+        run: tools/sound-decoder/build.sh "$PWD/app/libs/sound-decoder.aar"
       - name: Complexity gate
         run: ./gradlew detekt
       - name: Unit tests
@@ -35,6 +44,8 @@ jobs:
           "$aapt2" dump badging lamplight-github-playlists.apk | grep "^package: name='com.etducky.lamplight.full' "
           "$aapt2" dump xmltree --file AndroidManifest.xml lamplight-github-playlists.apk | grep -A2 "lamplight.playlists"
           "$aapt2" dump xmltree --file AndroidManifest.xml lamplight-github-playlists.apk | grep "BootReceiver\|HomeAlias\|RECEIVE_BOOT_COMPLETED"
+          unzip -l lamplight-github-playlists.apk | grep "lib/arm64-v8a/libffmpegJNI.so"
+          unzip -l lamplight-github-playlists.apk | grep "lib/armeabi-v7a/libffmpegJNI.so"
       - uses: actions/upload-artifact@v4
         with:
           name: lamplight-github-playlists

@@ -5,5 +5,8 @@ local.properties
 *.iml
 .kotlin/
 
+# Built by tools/sound-decoder/build.sh.
+app/libs/
+
 # Private signing keys never belong in the repository.
 *.jks

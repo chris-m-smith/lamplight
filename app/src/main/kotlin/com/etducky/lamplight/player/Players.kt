@@ -33,7 +33,10 @@ fun buildPlayer(context: Context, headers: Map<String, String>): ExoPlayer {
         .setDefaultRequestProperties(headers)
     val sources = DefaultMediaSourceFactory(context).setDataSourceFactory(DefaultDataSource.Factory(context, http))
     // Try a second decoder when the first one fails, and attempt video the device only partly claims to support.
-    val renderers = DefaultRenderersFactory(context).setEnableDecoderFallback(true)
+    // The bundled software sound decoder is used for sound the device has no decoder of its own for.
+    val renderers = DefaultRenderersFactory(context)
+        .setEnableDecoderFallback(true)
+        .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
     val selector = DefaultTrackSelector(context).apply {
         setParameters(buildUponParameters().setExceedRendererCapabilitiesIfNecessary(true))
     }

@@ -79,6 +79,7 @@ The Build and Mutation workflows run on every push to `main`. They are the sourc
 - The Build workflow uploads the artifact `lamplight-github-playlists`, holding `lamplight-github-playlists.apk`.
 - The Store build workflow is run by hand. It makes `lamplight-store-google.aab` (with playlists) and `lamplight-store-amazon.apk` (without), and refuses to finish if either breaks a limit above. Its version code is the run number. See `docs/store/README.md`.
 - The repository uses SHA-256 object names. `actions/checkout` cannot fetch it, so each workflow clones by hand. If a plain push is refused, use `git -c push.negotiate=true push origin main`.
+- The software sound decoder is not in the repository. `tools/sound-decoder/build.sh` builds it from Media3 and FFmpeg into `app/libs/sound-decoder.aar`, and the Build and Store build workflows run it and cache the result, keyed on that script. Both refuse to finish without the decoder in their files. Keep `MEDIA3_TAG` in the script in step with the media3 version in `gradle/libs.versions.toml`. The app finds the decoder by name at run time, so unit tests, detekt and the Mutation workflow need no decoder. FFmpeg is LGPL: never add `--enable-gpl` or `--enable-nonfree`, and keep `SOUND-DECODER-LICENSE.md` true.
 - `debug.keystore` in the repository is public and for test builds only. The store upload key is not in the repository and must never be added, read or printed.
 
 ## Writing code that passes the mutation gate

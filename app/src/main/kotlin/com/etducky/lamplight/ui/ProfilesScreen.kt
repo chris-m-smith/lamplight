@@ -63,7 +63,8 @@ fun ProfilesScreen(onSwitched: () -> Unit, open: (String) -> Unit, onSignedOut: 
 
 /** Televisions have no browser to open a link in, so the address is shown to be read. */
 private const val PRIVACY_NOTE =
-    "Lamplight collects no data. Privacy policy: github.com/chris-m-smith/lamplight/blob/main/PRIVACY.md"
+    "Lamplight collects no data. Privacy policy: github.com/chris-m-smith/lamplight/blob/main/PRIVACY.md\n" +
+        "Sound is decoded with FFmpeg, under the LGPL. Details: github.com/chris-m-smith/lamplight/blob/main/SOUND-DECODER-LICENSE.md"
 
 private val BUILD_NOTE =
     "Version ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}). " +
