@@ -95,11 +95,15 @@ private struct DiscoverFilterBar: View {
                 ToggleChip(label: "Movies", selected: filter.mediaType == "movie") { filter = filter.togglingKind("movie") }
                 ToggleChip(label: "Series", selected: filter.mediaType == "tv") { filter = filter.togglingKind("tv") }
                 ToggleChip(label: "On my server", selected: filter.onServer) { filter.onServer.toggle() }
-                PickerChip(label: "Genre", current: filter.genre?.name, defaultLabel: "Any", options: options.genres.map { ($0.name, $0) }) {
-                    filter.genre = $0
-                }
-                PickerChip(label: "Service", current: filter.service?.name, defaultLabel: "Any", options: options.services.map { ($0.name, $0) }) {
-                    filter.service = $0
+                ToggleChip(label: "Watchlist", selected: filter.watchlist) { filter = filter.togglingWatchlist() }
+                // The watchlist cannot be narrowed by genre or service, so those two step aside while it is on.
+                if !filter.watchlist {
+                    PickerChip(label: "Genre", current: filter.genre?.name, defaultLabel: "Any", options: options.genres.map { ($0.name, $0) }) {
+                        filter.genre = $0
+                    }
+                    PickerChip(label: "Service", current: filter.service?.name, defaultLabel: "Any", options: options.services.map { ($0.name, $0) }) {
+                        filter.service = $0
+                    }
                 }
             }
             .padding(.horizontal, Layout.edge)

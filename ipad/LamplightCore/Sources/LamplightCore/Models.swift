@@ -200,6 +200,15 @@ public struct Item: Equatable, Hashable, Identifiable {
     public var remoteArt: ArtPaths?
     /// Set only for titles from the requests server: where the title stands there.
     public var request: RequestInfo?
+    /// The day a film was released or an episode first aired, as the server sends it.
+    public var premiereDate: String?
+    /// The audience score out of ten.
+    public var communityRating: Double?
+    public var genres: [String] = []
+    /// For a series, the networks it is shown on.
+    public var studios: [String] = []
+    /// For a series, whether it has ended or is still being made.
+    public var status: String?
 
     public init() {}
 
@@ -253,13 +262,6 @@ public extension Item {
 
     var resumeTicks: Int {
         userData?.playbackPositionTicks ?? 0
-    }
-
-    /// Year, rating and length on one line, for under a title.
-    var facts: String {
-        [productionYear.map { "\($0)" }, officialRating, runTimeTicks.map(formatRuntime)]
-            .compactMap { $0 }
-            .joined(separator: factGap)
     }
 
     /// "20 min left" for something started, otherwise its length.

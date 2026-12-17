@@ -315,7 +315,7 @@ private struct EpisodeCard: View {
 
     var body: some View {
         // A tap plays the episode from where it was left. Touch and hold opens its page.
-        WideCard(item: episode, caption: caption, detail: episode.timeLeft) {
+        WideCard(item: episode, caption: caption, detail: episode.episodeFacts) {
             model.open(.player(PlayRequest(itemId: episode.id, startTicks: episode.resumeTicks)))
         }
         .contextMenu {

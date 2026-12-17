@@ -132,20 +132,54 @@ public func instantText(_ date: Date) -> String {
     return formatter.string(from: date)
 }
 
-/// Lays a channel's programs out across the guide window. Each slot's minutes are clipped to the
-/// window, and the slots always add up to the full window so every row lines up.
-public func guideSlots(_ programs: [Item], windowStart: Date, windowEnd: Date) -> [GuideSlot] {
-    let slots = programs.compactMap { slot($0, windowStart: windowStart, windowEnd: windowEnd) }
-    let unfilled = minutesBetween(windowStart, windowEnd) - slots.reduce(0) { $0 + $1.minutes }
-    return unfilled > 0 ? slots + [GuideSlot(program: nil, minutes: unfilled)] : slots
+private let halfHourSeconds = 1800.0
+
+/// Where the guide window starts: the half hour that is under way. Programs start on the hour and
+/// the half hour, so the one that is on now is shown from its start and not as a sliver.
+public func guideWindowStart(_ now: Date) -> Date {
+    Date(timeIntervalSince1970: (now.timeIntervalSince1970 / halfHourSeconds).rounded(.down) * halfHourSeconds)
 }
 
-private func slot(_ program: Item, windowStart: Date, windowEnd: Date) -> GuideSlot? {
+/// A program placed in the guide window, in whole minutes from the window's start.
+private struct Span {
+    var program: Item
+    var from: Int
+    var to: Int
+}
+
+/// Lays a channel's programs out across the guide window, each where its times put it. A stretch
+/// with no program gets an empty slot, wherever it falls, so a program is never drawn earlier than
+/// it starts. Programs are taken in time order, one that overlaps the one before it starts where
+/// that one ends, and the slots always add up to the full window so every row lines up.
+public func guideSlots(_ programs: [Item], windowStart: Date, windowEnd: Date) -> [GuideSlot] {
+    let total = minutesBetween(windowStart, windowEnd)
+    var filled = 0
+    var slots: [GuideSlot] = []
+    let spans = programs.compactMap { span($0, windowStart: windowStart, total: total) }
+    for span in spans.sorted(by: { $0.from < $1.from }) {
+        let from = max(span.from, filled)
+        if span.to > from {
+            slots += gap(from - filled) + [GuideSlot(program: span.program, minutes: span.to - from)]
+            filled = span.to
+        }
+    }
+    return slots + gap(total - filled)
+}
+
+private func gap(_ minutes: Int) -> [GuideSlot] {
+    minutes > 0 ? [GuideSlot(program: nil, minutes: minutes)] : []
+}
+
+private func span(_ program: Item, windowStart: Date, total: Int) -> Span? {
     guard let start = parseInstant(program.startDate), let end = parseInstant(program.endDate) else { return nil }
-    let minutes = minutesBetween(max(start, windowStart), min(end, windowEnd))
-    return minutes > 0 ? GuideSlot(program: program, minutes: minutes) : nil
+    return Span(program: program, from: minuteIn(windowStart, start, total: total), to: minuteIn(windowStart, end, total: total))
+}
+
+/// How many minutes into the window a moment is, held to the window's edges.
+private func minuteIn(_ windowStart: Date, _ moment: Date, total: Int) -> Int {
+    min(total, max(0, minutesBetween(windowStart, moment)))
 }
 
 private func minutesBetween(_ start: Date, _ end: Date) -> Int {
-    Int(end.timeIntervalSince(start) / 60)
+    Int((end.timeIntervalSince(start) / 60).rounded(.down))
 }

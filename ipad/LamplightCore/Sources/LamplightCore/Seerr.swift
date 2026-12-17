@@ -61,16 +61,19 @@ public struct DiscoverFilter: Equatable, Hashable {
     public var onServer: Bool
     public var genre: SeerrNamed?
     public var service: SeerrNamed?
+    /// Only titles on the signed-in person's watchlist on the requests server.
+    public var watchlist: Bool
 
-    public init(mediaType: String? = nil, onServer: Bool = false, genre: SeerrNamed? = nil, service: SeerrNamed? = nil) {
+    public init(mediaType: String? = nil, onServer: Bool = false, genre: SeerrNamed? = nil, service: SeerrNamed? = nil, watchlist: Bool = false) {
         self.mediaType = mediaType
         self.onServer = onServer
         self.genre = genre
         self.service = service
+        self.watchlist = watchlist
     }
 
     public var isActive: Bool {
-        mediaType != nil || onServer || genre != nil || service != nil
+        mediaType != nil || onServer || genre != nil || service != nil || watchlist
     }
 
     /// Genres and services are listed per kind, so a kind is always in effect. Films unless series is chosen.
@@ -80,7 +83,12 @@ public struct DiscoverFilter: Equatable, Hashable {
 
     /// Choosing a kind again clears it. Changing kind drops the genre and service, whose ids differ by kind.
     public func togglingKind(_ type: String) -> DiscoverFilter {
-        DiscoverFilter(mediaType: type == mediaType ? nil : type, onServer: onServer)
+        DiscoverFilter(mediaType: type == mediaType ? nil : type, onServer: onServer, watchlist: watchlist)
+    }
+
+    /// The watchlist comes as a plain list of titles, which cannot be narrowed by genre or service, so those are dropped.
+    public func togglingWatchlist() -> DiscoverFilter {
+        DiscoverFilter(mediaType: mediaType, onServer: onServer, watchlist: !watchlist)
     }
 }
 
@@ -95,8 +103,10 @@ public struct DiscoverOptions: Equatable {
     }
 }
 
-/// With only "on my server" chosen, everything trending is searched. Any other filter lists one kind.
+/// The watchlist has a list of its own. Otherwise, with only "on my server" chosen, everything
+/// trending is searched, and any other filter lists one kind.
 func discoverPath(_ filter: DiscoverFilter) -> String {
+    if filter.watchlist { return "/discover/watchlist" }
     if filter.mediaType == nil && filter.genre == nil && filter.service == nil { return "/discover/trending" }
     return filter.kind == "tv" ? "/discover/tv" : "/discover/movies"
 }
@@ -125,6 +135,15 @@ public struct SeerrTitle: Equatable {
     /// The library id is filled in once the title is on the media server. Its name depends on the server kind.
     public var jellyfinMediaId: String?
     public var ratingKey: String?
+    /// The rest is sent for one title looked up on its own, and left out of lists.
+    public var voteAverage: Double?
+    public var genres: [String] = []
+    /// A film's length in minutes.
+    public var runtime: Int?
+    /// Whether a series has ended or is still being made.
+    public var airing: String?
+    public var lastAirDate: String?
+    public var networks: [String] = []
 
     public init(id: Int = 0, mediaType: String = "", title: String? = nil, name: String? = nil) {
         self.id = id
@@ -149,6 +168,16 @@ public struct SeerrTitle: Equatable {
         status4k = info["status4k"].int ?? 1
         jellyfinMediaId = info["jellyfinMediaId"].string
         ratingKey = info["ratingKey"].text
+        readFacts(json)
+    }
+
+    private mutating func readFacts(_ json: JSON) {
+        voteAverage = json["voteAverage"].double
+        genres = json["genres"].array.compactMap { $0["name"].string }
+        runtime = json["runtime"].int
+        airing = json["status"].string
+        lastAirDate = json["lastAirDate"].string
+        networks = json["networks"].array.compactMap { $0["name"].string }
     }
 
     public var state: RequestState {
@@ -170,7 +199,20 @@ public struct SeerrTitle: Equatable {
         item.productionYear = Int((releaseDate ?? firstAirDate ?? "").prefix(4))
         item.remoteArt = ArtPaths(poster: tmdbImage("w342", posterPath), wide: tmdbImage("w780", backdropPath), backdrop: tmdbImage("w1280", backdropPath))
         item.request = RequestInfo(state: state, libraryId: libraryId)
+        item.runTimeTicks = length
+        item.endDate = lastAirDate
+        item.premiereDate = releaseDate ?? firstAirDate
+        item.communityRating = voteAverage
+        item.genres = genres
+        item.studios = networks
+        item.status = airing
         return item
+    }
+
+    /// A film's length in ticks. A length of nothing means the requests server has none.
+    private var length: Int? {
+        guard let runtime, runtime > 0 else { return nil }
+        return runtime * secondsPerMinute * ticksPerSecond
     }
 }
 
@@ -195,9 +237,13 @@ public struct SeerrPage: Equatable {
     }
 }
 
-/// Applies the one filter the requests server cannot: whether the title is already in the library.
+/// Applies the filters the requests server does not: whether the title is already in the library,
+/// and for a list that mixes films and series, such as the watchlist, which kind was chosen.
 public func matching(_ titles: [SeerrTitle], filter: DiscoverFilter) -> [Item] {
-    titles.filter { !filter.onServer || $0.state == .available }.map { $0.toItem() }
+    titles
+        .filter { !filter.onServer || $0.state == .available }
+        .filter { filter.mediaType == nil || $0.mediaType == filter.mediaType }
+        .map { $0.toItem() }
 }
 
 /// What the requests server allows: which accounts can sign in, and whether it takes 4K requests.
@@ -253,8 +299,29 @@ func seerrLogin(kind: ServerKind, settings: SeerrSettings, name: String, passwor
 
 /// The server's own explanation when it gives one, since a bare status number says little.
 func signInProblem(status: Int, body: JSON) -> String {
-    let detail = body["message"].string ?? "status \(status)"
+    let detail = refusalReason(body) ?? "status \(status)"
     return "The requests server did not sign you in (\(detail)). Check the email or username and the password."
+}
+
+/// The server's own words for why it said no. It uses one of two names for them, depending on what refused.
+func refusalReason(_ body: JSON) -> String? {
+    body["message"].string ?? body["error"].string
+}
+
+private let forbidden = 403
+
+/// What to say when the requests server turns a request down. Its own reason is passed on when it
+/// gives one, since it knows whether the account may not ask, has asked for too much, or the title
+/// is blocked.
+public func requestProblem(status: Int, reason: String?) -> String {
+    let said = (reason ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    if !said.isEmpty {
+        return "The requests server did not take the request. It said: \(said)"
+    }
+    if status == forbidden {
+        return "The requests server did not take the request (error 403). Your account there may not be allowed to make requests, or may have reached its limit."
+    }
+    return "The requests server did not take the request (error \(status))."
 }
 
 /// The body that asks for a film, or for every season of a series, in the standard or the 4K version.
@@ -269,6 +336,14 @@ func requestedTitles(_ json: JSON) -> [(mediaType: String, tmdbId: Int)] {
     var seen = Set<String>()
     return json["results"].array
         .map { (mediaType: $0["media"]["mediaType"].string ?? "", tmdbId: $0["media"]["tmdbId"].int ?? 0) }
+        .filter { seen.insert("\($0.mediaType)/\($0.tmdbId)").inserted }
+}
+
+/// The titles a watchlist page names, each once, in order. The watchlist names its titles by id only.
+func listedTitles(_ json: JSON) -> [(mediaType: String, tmdbId: Int)] {
+    var seen = Set<String>()
+    return json["results"].array
+        .map { (mediaType: $0["mediaType"].string ?? "", tmdbId: $0["tmdbId"].int ?? 0) }
         .filter { seen.insert("\($0.mediaType)/\($0.tmdbId)").inserted }
 }
 

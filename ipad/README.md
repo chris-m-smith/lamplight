@@ -10,10 +10,12 @@ The same as the Android app, by touch:
 - Home with Continue watching, Next up, suggestions and Recently added. The buttons along the top can be reordered: touch and hold one, then choose Move left or Move right.
 - Browsing and search with filter chips for type, unwatched, favorites, genre, decade and sort order.
 - Title pages with version, audio and subtitle choices, Convert on server, Watched and Favorite, a Trailer button and More like this. A show opens on the season you are in.
-- A player with skip intro, up next, and options for audio, subtitles, picture size, resolution, frame rate and version.
+- Under a title: when it was released or aired, its rating, length, audience score, genres and network. Each episode shows when it aired and how it scored.
+- A player with skip intro, up next, and options for audio, subtitles, picture size, resolution, frame rate and version. A title that is slow to start says what it is waiting for.
 - Music with a bar that stays along the bottom while you browse.
-- Discover and requests through a Seerr server.
-- Live TV from the server with a guide, favorites and channel search, and live TV playlists.
+- Discover and requests through a Seerr server, with a Watchlist filter. A request the server turns down says why.
+- Live TV from the server with a guide, favorites and channel search, and live TV playlists. The guide shows two hours at a time, with Earlier and Later buttons, and is read again every few minutes.
+- Playlist channels are matched to a guide by id, by name, or by another feed of the same channel moved to its own time. The guide screen says how each guide did.
 - Playback defaults for audio and subtitle language.
 
 ## What differs from the Android app

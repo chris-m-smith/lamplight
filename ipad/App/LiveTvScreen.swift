@@ -1,7 +1,13 @@
 import LamplightCore
 import SwiftUI
 
-private let guideHours = 3.0
+// Six hours of guide are loaded. Two are on screen at a time, so short programs have room for their
+// names, and the Earlier and Later buttons move through the rest an hour at a time.
+private let guideHours = 6
+private let shownHours = 2
+private let hourSeconds = 3600.0
+private let guideRefreshSeconds = 300
+private let guideRowHeight: CGFloat = 84
 
 private struct LiveTv {
     var channels: [Item] = []
@@ -13,6 +19,13 @@ private struct LiveTv {
     var fromPlaylists: [String: PlaylistChannel] = [:]
     /// Set when the playlists could not be loaded. The server's channels still show.
     var playlistProblem: String?
+    /// One line for each playlist guide, saying how it did.
+    var guideNotes: [String] = []
+
+    /// How many channels the guide has anything for.
+    var covered: Int {
+        channels.filter { !(programs[$0.id] ?? []).isEmpty }.count
+    }
 
     var groups: [String] {
         Array(Set(fromPlaylists.values.compactMap { $0.group })).sorted()
@@ -37,7 +50,8 @@ private func loadLiveTv(_ model: AppModel) async -> LiveTv {
     let api = model.api
     let signedIn = model.session.isLoggedIn
     var tv = LiveTv()
-    tv.end = tv.start.addingTimeInterval(guideHours * 3600)
+    tv.start = guideWindowStart(Date())
+    tv.end = tv.start.addingTimeInterval(Double(guideHours) * hourSeconds)
     let window = (instantText(tv.start), instantText(tv.end))
     async let channels = orNone(signedIn) { try await api.channels() }
     async let programs = orNone(signedIn) { try await api.programs(windowStart: window.0, windowEnd: window.1) }
@@ -53,6 +67,7 @@ private func loadLiveTv(_ model: AppModel) async -> LiveTv {
         tv.programs[program.channelId ?? "", default: []].append(program)
     }
     tv.recordings = await recordings
+    tv.guideNotes = extra.guides.map(guideSummary)
     for channel in extra.channels {
         tv.fromPlaylists[channel.id] = channel
     }
@@ -70,10 +85,20 @@ struct LiveTvScreen: View {
     @Environment(AppModel.self) private var model
     @State private var filter = ChannelFilter()
     @State private var favorites: Set<String> = []
+    /// How many hours past the start of the guide the part on screen begins.
+    @State private var shift = 0
+    @State private var turn = 0
 
     var body: some View {
-        Loader(cacheKey: "livetv", id: "livetv", load: { await loadLiveTv(model) }) { tv in
+        Loader(cacheKey: "livetv", id: "livetv/\(turn)", load: { await loadLiveTv(model) }) { tv in
             guide(tv, shown: tv.matching(filter, favorites: favorites))
+        }
+        // The guide is read again every few minutes while it is on screen, so it keeps up with the clock.
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(guideRefreshSeconds))
+                turn += 1
+            }
         }
         .onAppear {
             let session = model.session
@@ -83,19 +108,21 @@ struct LiveTvScreen: View {
     }
 
     private func guide(_ tv: LiveTv, shown: [Item]) -> some View {
-        ScrollView {
+        let from = tv.start.addingTimeInterval(Double(shift) * hourSeconds)
+        let to = from.addingTimeInterval(Double(shownHours) * hourSeconds)
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 8) {
                 LiveTvBar(tv: tv, filter: filter, onChange: change)
                 ItemRow(title: "Recordings", items: tv.recordings)
                 ChannelSearch(term: filter.term, shown: shown.count, all: tv.channels.count) { term in
                     filter.term = term
                 }
-                GuideHeader(tv: tv, noFavorites: filter.favoritesOnly && shown.isEmpty)
+                GuideHeader(tv: tv, from: from, to: to, shift: $shift, noFavorites: filter.favoritesOnly && shown.isEmpty)
                 ForEach(shown) { channel in
                     GuideRow(
                         channel: channel,
                         logo: tv.fromPlaylists[channel.id]?.logo,
-                        slots: guideSlots(tv.programs[channel.id] ?? [], windowStart: tv.start, windowEnd: tv.end),
+                        slots: guideSlots(tv.programs[channel.id] ?? [], windowStart: from, windowEnd: to),
                         starred: favorites.contains(tv.keyOf(channel.id)),
                         onStar: { star(tv.keyOf(channel.id)) },
                         onPlay: { play(channel, among: shown) }
@@ -207,21 +234,40 @@ private func clockTime(_ date: Date) -> String {
 
 private struct GuideHeader: View {
     let tv: LiveTv
+    let from: Date
+    let to: Date
+    @Binding var shift: Int
     let noFavorites: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Guide   \(clockTime(tv.start)) to \(clockTime(tv.end))")
-                .font(Lettering.strong(18))
-                .foregroundStyle(Palette.paper)
+            HStack(spacing: 12) {
+                Text("Guide   \(clockTime(from)) to \(clockTime(to))")
+                    .font(Lettering.strong(18))
+                    .foregroundStyle(Palette.paper)
+                Button("Earlier") { shift -= 1 }
+                    .buttonStyle(PillButtonStyle())
+                    .disabled(shift <= 0)
+                Button("Later") { shift += 1 }
+                    .buttonStyle(PillButtonStyle())
+                    .disabled(shift >= guideHours - shownHours)
+            }
             if noFavorites {
-                Text("No favorite channels here yet. Turn off Favorites only, then tap the star beside a channel.")
-                    .font(Lettering.text(16))
-                    .foregroundStyle(Palette.mist)
+                note("No favorite channels here yet. Turn off Favorites only, then tap the star beside a channel.")
+            }
+            if tv.covered < tv.channels.count {
+                note("The guide has programs for \(tv.covered) of \(tv.channels.count) channels.")
+                ForEach(tv.guideNotes, id: \.self) { note($0) }
             }
         }
         .padding(.horizontal, Layout.edge)
         .padding(.vertical, 8)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(Lettering.text(16))
+            .foregroundStyle(Palette.mist)
     }
 }
 
@@ -244,7 +290,7 @@ private struct GuideRow: View {
             Button(action: onStar) {
                 Image(systemName: starred ? "star.fill" : "star")
                     .foregroundStyle(starred ? Palette.lamp : Palette.mist)
-                    .frame(width: 56, height: 72)
+                    .frame(width: 56, height: guideRowHeight)
                     .background(Palette.slate, in: RoundedRectangle(cornerRadius: Layout.corner))
             }
             .accessibilityLabel(starred ? "Remove from favorites" : "Add to favorites")
@@ -260,7 +306,7 @@ private struct GuideRow: View {
                     Spacer(minLength: 0)
                 }
                 .padding(8)
-                .frame(width: 200, height: 72)
+                .frame(width: 200, height: guideRowHeight)
                 .background(Palette.slate, in: RoundedRectangle(cornerRadius: Layout.corner))
             }
             GeometryReader { space in
@@ -273,7 +319,7 @@ private struct GuideRow: View {
             }
         }
         .buttonStyle(.plain)
-        .frame(height: 72)
+        .frame(height: guideRowHeight)
         .padding(.horizontal, Layout.edge)
     }
 }
@@ -288,7 +334,7 @@ private struct ProgramCell: View {
                 Text(slot.program?.name ?? "No guide data")
                     .font(Lettering.strong(15))
                     .foregroundStyle(Palette.paper)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Text(parseInstant(slot.program?.startDate).map(clockTime) ?? "")
                     .font(Lettering.text(12))
                     .foregroundStyle(Palette.mist)

@@ -124,6 +124,15 @@ public func streamDetail(_ plan: StreamPlan) -> String {
     ].compactMap { $0 }.joined(separator: " ")
 }
 
+/// What the player is waiting for when a title has been asked for and nothing has played yet. A
+/// converted stream starts only once the server has made the first part of it, which is slow for
+/// large files and on a busy server.
+public func waitingFor(_ plan: StreamPlan) -> String {
+    if plan.local { return "Waiting for the channel to answer." }
+    if plan.isTranscode { return "The server is converting this title for this device. It starts once the first part is ready." }
+    return "Waiting for the server to send the file."
+}
+
 /// What to say when a stream stops with an error. The status is the answer the address gave when it
 /// refused the request, or nil when the failure was something else.
 public func playbackProblem(codeName: String, status: Int?, local: Bool) -> String {

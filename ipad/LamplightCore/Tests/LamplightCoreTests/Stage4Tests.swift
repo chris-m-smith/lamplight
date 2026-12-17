@@ -417,8 +417,8 @@ final class LiveTvTests: XCTestCase {
             program("broken2", "2026-01-01T11:00:00Z", nil),
         ]
         let slots = guideSlots(programs, windowStart: start, windowEnd: end)
-        XCTAssertEqual(slots.map { $0.program?.id }, ["a", "b", "c", nil])
-        XCTAssertEqual(slots.map { $0.minutes }, [30, 60, 1, 89])
+        XCTAssertEqual(slots.map { $0.program?.id }, ["a", "b", nil, "c"])
+        XCTAssertEqual(slots.map { $0.minutes }, [30, 60, 89, 1])
         XCTAssertEqual(guideSlots([], windowStart: start, windowEnd: end), [GuideSlot(program: nil, minutes: 180)])
         let full = guideSlots([program("all", "2026-01-01T09:00:00Z", "2026-01-01T15:00:00Z")], windowStart: start, windowEnd: end)
         XCTAssertEqual(full.map { $0.minutes }, [180])
@@ -520,12 +520,12 @@ final class IptvTests: XCTestCase {
 
     func testAGuideGivesTheWantedChannelsProgrammesInTheWindow() {
         let start = Date(timeIntervalSince1970: 1_767_261_600)
-        let entries = parseXmltv(Data(guide.utf8), wanted: ["news.one"], from: start, to: start.addingTimeInterval(3 * 3600))
+        let entries = parseXmltv(Data(guide.utf8), wanted: ["newsone"], from: start, to: start.addingTimeInterval(3 * 3600))
         XCTAssertEqual(entries.map { $0.title }, ["Morning News", "Just Inside", ""])
-        XCTAssertEqual(entries[0].channel, "news.one")
+        XCTAssertEqual(entries[0].channel, "newsone")
         XCTAssertEqual(entries[0].start, start.addingTimeInterval(-1800))
         XCTAssertEqual(entries[0].end, start.addingTimeInterval(1800))
-        XCTAssertTrue(parseXmltv(Data("not xml".utf8), wanted: ["news.one"], from: start, to: start).isEmpty)
+        XCTAssertTrue(parseXmltv(Data("not xml".utf8), wanted: ["newsone"], from: start, to: start).isEmpty)
     }
 
     func testChannelsAreNumberedAndProgramsAttached() {
@@ -539,8 +539,8 @@ final class IptvTests: XCTestCase {
         ]
         let data = playlistData(channels, guide: entries)
         XCTAssertEqual(data.channels.map { $0.id }, ["iptv-0", "iptv-1", "iptv-2"])
-        XCTAssertEqual(data.programs.map { $0.name }, ["First", "First", "Second", "Second"])
-        XCTAssertEqual(data.programs.map { $0.channelId }, ["iptv-0", "iptv-2", "iptv-0", "iptv-2"])
+        XCTAssertEqual(data.programs.map { $0.name }, ["First", "Second", "First", "Second"])
+        XCTAssertEqual(data.programs.map { $0.channelId }, ["iptv-0", "iptv-0", "iptv-2", "iptv-2"])
         XCTAssertEqual(data.programs[0].id, "iptv-0-1767261600")
         XCTAssertEqual(data.programs[0].type, "Program")
         XCTAssertEqual(data.programs[0].startDate, "2026-01-01T10:00:00Z")
@@ -600,7 +600,7 @@ final class IptvTests: XCTestCase {
         let http = FakeTransport()
         http.answers = [
             ("home.m3u", "#EXTM3U x-tvg-url=\"http://guide/a.xml\"\n#EXTINF:-1 tvg-id=\"news.one\",News One\nhttp://tv/news.m3u8|User-Agent=P\n"),
-            ("a.xml", "<tv><programme start=\"20260101100000 +0000\" stop=\"20260101110000 +0000\" channel=\"news.one\"><title>Now</title></programme><programme start=\"20260101223000 +0000\" stop=\"20260101233000 +0000\" channel=\"news.one\"><title>Too Late</title></programme><programme start=\"20260101080000 +0000\" stop=\"20260101090000 +0000\" channel=\"news.one\"><title>Too Early</title></programme><programme start=\"20260101080000 +0000\" stop=\"20260101090100 +0000\" channel=\"news.one\"><title>Earlier</title></programme></tv>"),
+            ("a.xml", "<tv><programme start=\"20260101100000 +0000\" stop=\"20260101110000 +0000\" channel=\"news.one\"><title>Now</title></programme><programme start=\"20260101223000 +0000\" stop=\"20260101233000 +0000\" channel=\"news.one\"><title>Too Late</title></programme><programme start=\"20260101050000 +0000\" stop=\"20260101060000 +0000\" channel=\"news.one\"><title>Too Early</title></programme><programme start=\"20260101050000 +0000\" stop=\"20260101060100 +0000\" channel=\"news.one\"><title>Earlier</title></programme></tv>"),
         ]
         return (PlaylistClient(session: session, http: http, enabled: enabled, now: clock), http, session)
     }
@@ -611,6 +611,11 @@ final class IptvTests: XCTestCase {
         let data = try await client.load()
         XCTAssertEqual(data.channels.map { $0.id }, ["iptv-0"])
         XCTAssertEqual(data.programs.map { $0.name }, ["Now", "Earlier"])
+        XCTAssertEqual(data.guides.map { $0.playlist }, ["Home"])
+        XCTAssertEqual(data.guides.map { $0.address }, ["http://guide/a.xml"])
+        XCTAssertEqual(data.guides.map { $0.read.channels }, [1])
+        XCTAssertEqual(data.guides.map { $0.read.matched }, [1])
+        XCTAssertNil(data.guides[0].read.problem)
         XCTAssertEqual(http.requests.map { $0.url }, ["http://lists/home.m3u", "http://guide/a.xml"])
         XCTAssertEqual(http.last.headers, ["User-Agent": "Lamplight"])
         XCTAssertEqual(http.last.timeout, 30)
@@ -645,6 +650,7 @@ final class IptvTests: XCTestCase {
         let data = try await client.load()
         XCTAssertEqual(data.channels.count, 1)
         XCTAssertTrue(data.programs.isEmpty)
+        XCTAssertEqual(data.guides, [GuideReport(playlist: "Home", address: "http://guide/a.xml", read: GuideRead(problem: "The address answered with error 500."))])
         http.failing = ["home.m3u"]
         client.forget()
         do {

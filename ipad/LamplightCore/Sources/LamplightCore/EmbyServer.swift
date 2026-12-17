@@ -116,7 +116,8 @@ public final class EmbyServer: MediaServer {
     }
 
     public func episodes(seriesId: String, seasonId: String) async throws -> [Item] {
-        try await page("/Shows/\(seriesId)/Episodes", ["SeasonId": seasonId]).items
+        // The fields are asked for by name so that each episode's line can show when it aired and how it scored.
+        try await page("/Shows/\(seriesId)/Episodes", ["SeasonId": seasonId, "Fields": "Overview,PremiereDate,CommunityRating"]).items
     }
 
     public func nextEpisode(after episode: Item) async throws -> Item? {

@@ -185,6 +185,7 @@ final class EmbyServerTests: XCTestCase {
         _ = try await server.episodes(seriesId: "7", seasonId: "8")
         XCTAssertEqual(http.last.url, "https://a.example/Shows/7/Episodes")
         XCTAssertEqual(http.last.query["SeasonId"], "8")
+        XCTAssertEqual(http.last.query["Fields"], "Overview,PremiereDate,CommunityRating")
         let next = try await server.nextUpIn(seriesId: "7")
         XCTAssertEqual(next?.id, "up")
         XCTAssertEqual(http.last.query["SeriesId"], "7")

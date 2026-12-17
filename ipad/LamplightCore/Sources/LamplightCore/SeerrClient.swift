@@ -83,7 +83,23 @@ public final class SeerrClient {
     }
 
     public func discover(_ filter: DiscoverFilter, page: Int, region: String) async throws -> SeerrPage {
-        SeerrPage(json: try await get(discoverPath(filter), discoverParameters(filter, page: page, region: region)))
+        let listed = try await get(discoverPath(filter), discoverParameters(filter, page: page, region: region))
+        if filter.watchlist {
+            return await watchlist(listed)
+        }
+        return SeerrPage(json: listed)
+    }
+
+    /// One page of the signed-in person's watchlist. The list holds ids only, so each title is looked
+    /// up. A title that can no longer be found is left out.
+    private func watchlist(_ listed: JSON) async -> SeerrPage {
+        var found: [SeerrTitle] = []
+        for entry in listedTitles(listed) {
+            if let title = await quietly({ try await self.title(mediaType: entry.mediaType, id: entry.tmdbId) }) {
+                found.append(title)
+            }
+        }
+        return SeerrPage(page: listed["page"].int ?? 1, totalPages: listed["totalPages"].int ?? 1, results: found)
     }
 
     /// The genres and the best-known streaming services for films or for series.
@@ -118,7 +134,11 @@ public final class SeerrClient {
         var request = signed(HTTPRequest(method: "POST", url: session.seerrUrl + api + "/request"))
         request.headers["Content-Type"] = "application/json"
         request.body = jsonData(newRequestBody(mediaType: mediaType, id: id, is4k: is4k))
-        _ = try await http.send(request)
+        do {
+            _ = try await http.send(request)
+        } catch let refused as HTTPStatusError {
+            throw Failure(requestProblem(status: refused.status, reason: refusalReason(JSON.parse(refused.body))))
+        }
     }
 
     private func titles(_ path: String, _ query: [String: String] = [:]) async throws -> [SeerrTitle] {

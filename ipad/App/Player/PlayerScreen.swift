@@ -112,6 +112,8 @@ private struct Playback: View {
             }
             if let notice {
                 Notice(text: notice)
+            } else if player.waiting {
+                Notice(text: waitingFor(plan))
             }
             if optionsOpen {
                 PlayerOptions(item: data.item, choice: data.choice, fit: $fit, frameRates: model.api.limitsFrameRate, onClose: { optionsOpen = false }, onPick: restart)

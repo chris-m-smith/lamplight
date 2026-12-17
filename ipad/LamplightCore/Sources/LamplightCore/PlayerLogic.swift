@@ -122,3 +122,12 @@ private func languageFamily(_ code: String) -> String {
     let short = String(code.lowercased().split(separator: "-", omittingEmptySubsequences: false).first ?? "")
     return languages.first { $0.codes.contains(short) }?.name ?? short
 }
+
+/// How long a title may take to start before the player says what it is waiting for.
+public let waitBeforeNoticeMs = 4000
+
+/// Whether to say what the player is waiting for: a title that has not started after a few seconds
+/// and has not failed. The notice goes away once the title plays or fails.
+public func showsWaiting(hasPlayed: Bool, failed: Bool, waitedMs: Int) -> Bool {
+    !hasPlayed && !failed && waitedMs >= waitBeforeNoticeMs
+}

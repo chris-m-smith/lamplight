@@ -51,6 +51,15 @@ extension Item {
         readIdentity(json)
         readPlace(json)
         readMedia(json)
+        readFacts(json)
+    }
+
+    private mutating func readFacts(_ json: JSON) {
+        premiereDate = json["PremiereDate"].string
+        communityRating = json["CommunityRating"].double
+        genres = json["Genres"].array.compactMap { $0.string }
+        studios = json["Studios"].array.compactMap { $0["Name"].string }
+        status = json["Status"].string
     }
 
     private mutating func readIdentity(_ json: JSON) {

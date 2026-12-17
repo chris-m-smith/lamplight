@@ -28,6 +28,8 @@ final class PlayerModel {
     private(set) var ended = false
     /// What went wrong, in a sentence, once a stream has failed.
     private(set) var problem: String?
+    /// True while a title has been asked for and nothing has played after a few seconds.
+    private(set) var waiting = false
     private(set) var pictureWidth = 0
     private(set) var pictureHeight = 0
 
@@ -35,6 +37,8 @@ final class PlayerModel {
     private var poll: Task<Void, Never>?
     private var endWatch: NSObjectProtocol?
     private var tracksApplied = false
+    private var startedAt = Date()
+    private var hasPlayed = false
 
     func start(plan: StreamPlan, headers: [String: String], startTicks: Int) {
         guard let url = URL(string: plan.url) else {
@@ -42,6 +46,7 @@ final class PlayerModel {
             return
         }
         self.plan = plan
+        startedAt = Date()
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
         let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
@@ -129,6 +134,8 @@ final class PlayerModel {
         if item.status == .failed && problem == nil {
             problem = describe(item)
         }
+        hasPlayed = hasPlayed || player.timeControlStatus == .playing
+        waiting = showsWaiting(hasPlayed: hasPlayed, failed: problem != nil, waitedMs: Int(Date().timeIntervalSince(startedAt) * 1000))
         if item.status == .readyToPlay && !tracksApplied {
             tracksApplied = true
             applyTracks(item)

@@ -15,6 +15,9 @@ on:
         description: Title to open for the title page picture
         default: ""
 
+permissions:
+  contents: write
+
 jobs:
   screenshots:
     runs-on: macos-26-intel
@@ -76,3 +79,11 @@ jobs:
         with:
           name: lamplight-ipad-screenshots
           path: shots
+      # The pictures are also kept on a branch of their own, replaced on every run.
+      - name: Keep the pictures on the ipad-screenshots branch
+        working-directory: shots
+        run: |
+          git init -q --object-format=sha256 -b ipad-screenshots
+          git add .
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "iPad screenshots from run $GITHUB_RUN_NUMBER"
+          git -c push.negotiate=true push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ipad-screenshots

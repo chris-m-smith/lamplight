@@ -81,11 +81,176 @@ public struct PlaylistFile: Equatable {
 public struct PlaylistData: Equatable {
     public var channels: [PlaylistChannel]
     public var programs: [Item]
+    /// How each guide did, for the guide screen.
+    public var guides: [GuideReport]
 
-    public init(channels: [PlaylistChannel] = [], programs: [Item] = []) {
+    public init(channels: [PlaylistChannel] = [], programs: [Item] = [], guides: [GuideReport] = []) {
         self.channels = channels
         self.programs = programs
+        self.guides = guides
     }
+}
+
+/// What came of reading one guide file: the programmes kept, and enough about the rest to say why there are few or none.
+public struct GuideRead: Equatable {
+    public var entries: [GuideEntry]
+    /// How many channels the guide has programmes for.
+    public var channels: Int
+    /// How many of those are channels of the playlist.
+    public var matched: Int
+    /// Why reading stopped early, when it did.
+    public var problem: String?
+    /// The guide channel found under each name a playlist channel goes by. See `nameKey` and `baseKey`.
+    public var aliases: [String: String]
+    /// For each name in `aliases`, how many hours after the main feed its guide channel runs. See `feedHours`.
+    public var feedHours: [String: Int]
+
+    public init(
+        entries: [GuideEntry] = [],
+        channels: Int = 0,
+        matched: Int = 0,
+        problem: String? = nil,
+        aliases: [String: String] = [:],
+        feedHours: [String: Int] = [:]
+    ) {
+        self.entries = entries
+        self.channels = channels
+        self.matched = matched
+        self.problem = problem
+        self.aliases = aliases
+        self.feedHours = feedHours
+    }
+}
+
+/// One guide a playlist was given, and what came of reading it. An empty address stands for a playlist with no guide at all.
+public struct GuideReport: Equatable {
+    public var playlist: String
+    public var address: String
+    public var read: GuideRead
+
+    public init(playlist: String, address: String, read: GuideRead = GuideRead()) {
+        self.playlist = playlist
+        self.address = address
+        self.read = read
+    }
+}
+
+/// One line that says how a guide did, for the guide screen. It tells apart the ways a guide comes
+/// up empty: no address, an address that does not answer, a guide for other channels, and a guide
+/// with nothing scheduled now.
+public func guideSummary(_ report: GuideReport) -> String {
+    let read = report.read
+    let guide = "The guide from \(hostOf(report.address))"
+    if report.address.trimmingCharacters(in: .whitespaces).isEmpty {
+        return "\(report.playlist) has no guide address. Add one under Live TV playlists."
+    }
+    if read.channels == 0 {
+        return read.problem.map { "\(guide) could not be read. \($0)" } ?? "\(guide) holds no programmes."
+    }
+    let stopped = read.problem.map { " Reading stopped early: \($0)" } ?? ""
+    if read.matched == 0 {
+        return "\(guide) covers \(read.channels) channels, and none of them are in \(report.playlist).\(stopped)"
+    }
+    if read.entries.isEmpty {
+        return "\(guide) knows \(read.matched) of the channels in \(report.playlist), with nothing listed for the coming hours. It may be out of date.\(stopped)"
+    }
+    return "\(guide) has programs for \(read.matched) of the channels in \(report.playlist).\(stopped)"
+}
+
+private let bracketed = try! NSRegularExpression(pattern: #"\([^)]*\)|\[[^\]]*\]"#)
+private let plusHours = try! NSRegularExpression(pattern: #"\+(\d)(?!\d)"#)
+private let nameKeyPrefix = "name:"
+private let baseKeyPrefix = "base:"
+// Only feeds whose schedule is known from another feed's are here. A Mountain or Central feed keeps
+// no fixed distance from East, so it is not matched to one.
+private let feedWords: Set<String> = ["hd", "sd", "fhd", "uhd", "4k", "east", "west", "pacific", "feed"]
+private let lateFeeds: Set<String> = ["west", "pacific"]
+private let westHours = 3
+private let hourSeconds = 3600
+
+private func replacing(_ pattern: NSRegularExpression, in text: String, with filler: String) -> String {
+    pattern.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: filler)
+}
+
+private func lettersAndDigits(_ text: String) -> String {
+    text.lowercased().filter { $0.isLetter || $0.isNumber }
+}
+
+private func keyed(_ prefix: String, _ text: String) -> String? {
+    text.isEmpty ? nil : prefix + text
+}
+
+/// A guide id as it is compared. Playlists and guides write the same channel's id in different
+/// ways: in different case, with or without dots between the words, as in "ABCNews.us" and
+/// "ABC.News.us", and with the feed added after an at sign, as in "News.us@East". Only the letters
+/// and digits before any at sign are compared.
+public func guideKey(_ id: String?) -> String? {
+    let main = (id ?? "").split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).first ?? ""
+    return keyed("", lettersAndDigits(String(main)))
+}
+
+/// A channel's name as it is compared, for a channel the guide knows under another id. Notes in
+/// brackets, such as "(720p)", and everything but letters and digits are set aside.
+public func nameKey(_ name: String?) -> String? {
+    keyed(nameKeyPrefix, lettersAndDigits(replacing(bracketed, in: name ?? "", with: "")))
+}
+
+private func wordsOf(_ name: String?) -> [String] {
+    let plain = replacing(plusHours, in: replacing(bracketed, in: name ?? "", with: " "), with: " ")
+    return plain.lowercased().split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map { String($0) }
+}
+
+/// A channel's name without the words at its end that say which feed it is, such as East, HD or +1.
+/// The feeds of one channel share this, so a feed the guide does not list can take the schedule of
+/// one it does, moved by the hours between them. See `feedHours`.
+public func baseKey(_ name: String?) -> String? {
+    let kept = Array(wordsOf(name).reversed().drop(while: { feedWords.contains($0) }).reversed())
+    return keyed(baseKeyPrefix, kept.joined())
+}
+
+/// How many hours after the main feed a channel shows the same schedule, going by its name. A West
+/// or Pacific feed runs three hours after East, and a "+1" channel one hour after its parent.
+public func feedHours(_ name: String?) -> Int {
+    let plain = replacing(bracketed, in: name ?? "", with: " ")
+    var hours = 0
+    if let match = plusHours.firstMatch(in: plain, range: NSRange(plain.startIndex..., in: plain)), let digit = Range(match.range(at: 1), in: plain) {
+        hours = Int(plain[digit]) ?? 0
+    }
+    let ending = wordsOf(name).reversed().prefix(while: { feedWords.contains($0) })
+    if ending.first(where: { lateFeeds.contains($0) }) != nil {
+        hours += westHours
+    }
+    return hours
+}
+
+/// Everything the channels can be found under in a guide: their ids, their names, and their names without the feed.
+public func guideKeys(_ channels: [PlaylistChannel]) -> Set<String> {
+    Set(channels.flatMap { [guideKey($0.guideId), nameKey($0.name), baseKey($0.name)].compactMap { $0 } })
+}
+
+/// Which guide channel each channel name stands for, and for a name without its feed, how many hours
+/// after the main feed that guide channel runs.
+public struct GuideNames: Equatable {
+    public var aliases: [String: String]
+    public var feedHours: [String: Int]
+
+    public init(aliases: [String: String] = [:], feedHours: [String: Int] = [:]) {
+        self.aliases = aliases
+        self.feedHours = feedHours
+    }
+}
+
+private func firstOfEach<Value>(_ maps: [[String: Value]]) -> [String: Value] {
+    var merged: [String: Value] = [:]
+    for map in maps {
+        merged.merge(map) { first, _ in first }
+    }
+    return merged
+}
+
+/// The names found in several guides, as one list. The first guide to give a name keeps it.
+public func mergedNames(_ reads: [GuideRead]) -> GuideNames {
+    GuideNames(aliases: firstOfEach(reads.map { $0.aliases }), feedHours: firstOfEach(reads.map { $0.feedHours }))
 }
 
 /// Reads an M3U playlist. A channel is an #EXTINF line followed by its address. The first line can
@@ -211,23 +376,49 @@ public func parseXmltvTime(_ text: String?) -> Date? {
 }
 
 /// Reads the programmes for the wanted channels that fall inside the window out of an XMLTV guide.
+/// `wanted` holds the keys from `guideKeys`. A guide channel is matched by its id, or else by a name
+/// the guide gives it.
 public func parseXmltv(_ data: Data, wanted: Set<String>, from: Date, to: Date) -> [GuideEntry] {
+    readXmltv(data, wanted: wanted, from: from, to: to).entries
+}
+
+/// Reads a guide as `parseXmltv` does, and keeps what was read when the file turns out to be damaged
+/// or cut short. Large guides from the web often are, and the part before the damage is still good.
+public func readXmltv(_ data: Data, wanted: Set<String>, from: Date, to: Date) -> GuideRead {
     let reader = GuideReader(wanted: wanted, from: from, to: to)
     let parser = XMLParser(data: data)
     parser.shouldResolveExternalEntities = false
     parser.delegate = reader
-    parser.parse()
-    return reader.entries
+    var problem: String?
+    if !parser.parse() {
+        problem = "The file is damaged part way through."
+    }
+    return GuideRead(
+        entries: reader.entries,
+        channels: reader.seen.count,
+        matched: reader.matched.count,
+        problem: problem,
+        aliases: reader.aliases,
+        feedHours: reader.hoursBehind
+    )
 }
 
 private final class GuideReader: NSObject, XMLParserDelegate {
     var entries: [GuideEntry] = []
+    /// Every channel the guide has programmes for, and the ones among them that the playlist has.
+    var seen = Set<String>()
+    var matched = Set<String>()
+    /// The first guide channel found under each name the playlist's channels go by.
+    var aliases: [String: String] = [:]
+    var hoursBehind: [String: Int] = [:]
+    private var wantedByName = Set<String>()
+    private var channel: String?
     private let wanted: Set<String>
     private let from: Date
     private let to: Date
     private var current: GuideEntry?
-    private var inTitle = false
-    private var title = ""
+    private var reading = false
+    private var text = ""
 
     init(wanted: Set<String>, from: Date, to: Date) {
         self.wanted = wanted
@@ -236,42 +427,86 @@ private final class GuideReader: NSObject, XMLParserDelegate {
     }
 
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
-        if name == "programme" {
+        switch name {
+        case "channel":
+            channel = guideKey(attributes["id"])
+        case "display-name":
+            read(channel != nil)
+        case "programme":
             current = entry(attributes)
-        } else if name == "title" {
+        case "title":
             // Only the first title of a programme is kept.
-            inTitle = current?.title.isEmpty == true
-            title = ""
+            read(current?.title.isEmpty == true)
+        default:
+            break
         }
     }
 
     func parser(_ parser: XMLParser, foundCharacters string: String) {
-        if inTitle {
-            title += string
+        if reading {
+            text += string
         }
     }
 
     func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
-        if name == "title" {
-            if inTitle {
-                current?.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            inTitle = false
-        } else if name == "programme" {
+        switch name {
+        case "display-name":
+            named()
+        case "channel":
+            channel = nil
+        case "title":
+            titled()
+        case "programme":
             entries += [current].compactMap { $0 }
             current = nil
+        default:
+            break
         }
     }
 
+    private func read(_ wantedNow: Bool) {
+        reading = wantedNow
+        text = ""
+    }
+
+    /// A guide channel can carry several names. Each one a playlist channel goes by, whole or without
+    /// its feed, points at this guide channel unless an earlier guide channel already took that name.
+    private func named() {
+        let id = reading ? channel : nil
+        reading = false
+        guard let id else { return }
+        for key in [nameKey(text), baseKey(text)].compactMap({ $0 }) where wanted.contains(key) && aliases[key] == nil {
+            aliases[key] = id
+            wantedByName.insert(id)
+            hoursBehind[key] = feedHours(text)
+        }
+    }
+
+    private func titled() {
+        if reading {
+            current?.title = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        reading = false
+    }
+
+    private func keyFor(_ id: String?) -> String? {
+        guard let key = guideKey(id) else { return nil }
+        seen.insert(key)
+        guard wanted.contains(key) || wantedByName.contains(key) else { return nil }
+        matched.insert(key)
+        return key
+    }
+
     private func entry(_ attributes: [String: String]) -> GuideEntry? {
-        guard let channel = attributes["channel"], wanted.contains(channel) else { return nil }
+        guard let channel = keyFor(attributes["channel"]) else { return nil }
         guard let start = parseXmltvTime(attributes["start"]), let end = parseXmltvTime(attributes["stop"]) else { return nil }
         return end > from && start < to ? GuideEntry(channel: channel, start: start, end: end) : nil
     }
 }
 
-/// Gives every channel an id of its own and turns the guide into programs the guide screen can lay out.
-public func playlistData(_ channels: [PlaylistChannel], guide: [GuideEntry]) -> PlaylistData {
+/// Gives every channel an id of its own and turns the guide into programs the guide screen can lay
+/// out. `names` says which guide channel each channel name stands for.
+public func playlistData(_ channels: [PlaylistChannel], guide: [GuideEntry], names: GuideNames = GuideNames()) -> PlaylistData {
     let numbered = channels.enumerated().map { entry -> PlaylistChannel in
         var channel = entry.element
         channel.id = "\(playlistIdPrefix)\(entry.offset)"
@@ -280,10 +515,33 @@ public func playlistData(_ channels: [PlaylistChannel], guide: [GuideEntry]) -> 
     // Two guides can both cover a channel. The first one read wins.
     var seen = Set<String>()
     let once = guide.filter { seen.insert("\($0.channel)@\($0.start.timeIntervalSince1970)").inserted }
-    let programs = once.flatMap { entry in
-        numbered.filter { $0.guideId == entry.channel }.map { program(for: $0, entry) }
+    let byKey = Dictionary(grouping: once) { $0.channel }
+    let programs = numbered.flatMap { channel in
+        entriesFor(channel, byKey, names).map { program(for: channel, $0) }
     }
     return PlaylistData(channels: numbered, programs: programs)
+}
+
+/// A channel's guide is the one under its id. A channel whose id finds nothing takes the guide
+/// channel of the same name, and failing that the schedule of another feed of the same channel.
+private func entriesFor(_ channel: PlaylistChannel, _ byKey: [String: [GuideEntry]], _ names: GuideNames) -> [GuideEntry] {
+    if let byId = guideKey(channel.guideId).flatMap({ byKey[$0] }) {
+        return byId
+    }
+    if let byName = nameKey(channel.name).flatMap({ names.aliases[$0] }).flatMap({ byKey[$0] }) {
+        return byName
+    }
+    return fromOtherFeed(channel, byKey, names)
+}
+
+/// Another feed's schedule, moved to when this feed shows it. A West feed given the East schedule
+/// shows each program three hours later, and an East feed given the West schedule three hours earlier.
+private func fromOtherFeed(_ channel: PlaylistChannel, _ byKey: [String: [GuideEntry]], _ names: GuideNames) -> [GuideEntry] {
+    guard let key = baseKey(channel.name), let listed = names.aliases[key].flatMap({ byKey[$0] }) else { return [] }
+    let later = Double((feedHours(channel.name) - (names.feedHours[key] ?? 0)) * hourSeconds)
+    return listed.map {
+        GuideEntry(channel: $0.channel, start: $0.start.addingTimeInterval(later), end: $0.end.addingTimeInterval(later), title: $0.title)
+    }
 }
 
 private func program(for channel: PlaylistChannel, _ entry: GuideEntry) -> Item {
@@ -292,6 +550,33 @@ private func program(for channel: PlaylistChannel, _ entry: GuideEntry) -> Item 
         $0.startDate = instantText(entry.start)
         $0.endDate = instantText(entry.end)
     }
+}
+
+/// Why a playlist or guide address could not be read. An address that answers with an error is
+/// reported as that, not as a server that cannot be reached.
+func addressProblem(_ error: Error) -> String {
+    if let refused = error as? HTTPStatusError {
+        return "The address answered with error \(refused.status)."
+    }
+    return friendlyMessage(error)
+}
+
+/// Reads each of a playlist's guides and says how each did. A guide that fails to load costs the
+/// guide, not the channels, and the failure is kept so the guide screen can say what happened. A
+/// playlist with no guide gets one report with an empty address.
+func guideReports(playlist: String, addresses: [String], read: (String) async throws -> GuideRead) async -> [GuideReport] {
+    var reports: [GuideReport] = []
+    for address in addresses {
+        do {
+            reports.append(GuideReport(playlist: playlist, address: address, read: try await read(address)))
+        } catch {
+            reports.append(GuideReport(playlist: playlist, address: address, read: GuideRead(problem: addressProblem(error))))
+        }
+    }
+    if reports.isEmpty {
+        reports.append(GuideReport(playlist: playlist, address: ""))
+    }
+    return reports
 }
 
 private let gzipFirst: UInt8 = 0x1f
@@ -397,23 +682,30 @@ public final class PlaylistClient {
 
     private func fetchAll(_ playlists: [Playlist]) async throws -> PlaylistData {
         var channels: [PlaylistChannel] = []
-        var guide: [GuideEntry] = []
+        var reports: [GuideReport] = []
         for playlist in playlists {
             let file = try await fetchPlaylist(playlist.playlistUrl)
             channels += file.channels
-            // A guide that fails to load costs the guide, not the channels.
-            for address in guideAddresses(entered: playlist.guideUrl, own: file.guideUrls) {
-                guide += await quietly { try await self.fetchGuide(address, channels: file.channels) } ?? []
+            reports += await guideReports(playlist: playlist.name, addresses: guideAddresses(entered: playlist.guideUrl, own: file.guideUrls)) { address in
+                try await self.readGuide(address, channels: file.channels)
             }
         }
-        return playlistData(channels, guide: guide)
+        let reads = reports.map { $0.read }
+        var data = playlistData(channels, guide: reads.flatMap { $0.entries }, names: mergedNames(reads))
+        data.guides = reports
+        return data
     }
 
-    /// Reads the part of a guide that covers the channels from an hour ago to twelve hours ahead.
-    private func fetchGuide(_ url: String, channels: [PlaylistChannel]) async throws -> [GuideEntry] {
-        let wanted = Set(channels.compactMap { $0.guideId })
+    /// Reads the part of a guide that covers the channels from four hours ago to twelve hours ahead,
+    /// keeping what was read if the file gives out.
+    private func readGuide(_ url: String, channels: [PlaylistChannel]) async throws -> GuideRead {
         let moment = now()
-        return parseXmltv(unzipped(try await open(url)), wanted: wanted, from: moment.addingTimeInterval(-guideBehindSeconds), to: moment.addingTimeInterval(guideAheadSeconds))
+        return readXmltv(
+            unzipped(try await open(url)),
+            wanted: guideKeys(channels),
+            from: moment.addingTimeInterval(-guideBehindSeconds),
+            to: moment.addingTimeInterval(guideAheadSeconds)
+        )
     }
 
     private func open(_ url: String) async throws -> Data {
@@ -423,7 +715,8 @@ public final class PlaylistClient {
 }
 
 private let freshSeconds = 3.0 * 3600
-private let guideBehindSeconds = 3600.0
+// Far enough back that a feed shown some hours later than the one the guide lists still has its current program.
+private let guideBehindSeconds = 4.0 * 3600
 private let guideAheadSeconds = 12.0 * 3600
 private let readTimeoutSeconds = 30.0
 

@@ -121,7 +121,8 @@ Mutation tests cover `com.etducky.lamplight.data.*`. These classes are excluded 
 - No Mac is needed to work on it, and none is available in the cloud workspace. Push and read the workflow results.
 - Rewrite a ternary as `if` and `else` when Muter reports its swapped form as surviving although a test covers both sides. Use `lock.withLock` in place of `lock()` and `unlock()`, so no line can be removed without a test failing.
 - Live TV playlists are switched off at build time with `LAMPLIGHT_PLAYLISTS=NO`. Guard anything that belongs to them with `Features.playlists`.
-- Nothing is signed yet, and nothing has run on a real iPad.
+- The iPad TestFlight workflow signs a build and uploads it, and is run by hand. The iPad screenshots workflow captures the store pictures from the simulator, signed in to a demo server.
+- Looking up a guide for a playlist that names none is not in the iPad app, because it goes to the App Store.
 
 ## Known gaps
 

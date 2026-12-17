@@ -64,6 +64,8 @@ struct PlexMeta {
     var grandparentArt: String?
     var media: [PlexMedia] = []
     var markers: [PlexMarker] = []
+    var originallyAvailableAt: String?
+    var audienceRating: Double?
 
     init() {}
 
@@ -83,6 +85,8 @@ struct PlexMeta {
         year = json["year"].int
         contentRating = json["contentRating"].string
         duration = json["duration"].int
+        originallyAvailableAt = json["originallyAvailableAt"].string
+        audienceRating = json["audienceRating"].double
     }
 
     private mutating func readProgress(_ json: JSON) {

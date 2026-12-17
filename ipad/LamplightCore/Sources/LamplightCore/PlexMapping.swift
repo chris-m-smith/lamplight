@@ -64,6 +64,8 @@ extension PlexMeta {
         item.chapters = markers.flatMap { $0.toChapters() }
         item.art = artPaths
         item.mediaPath = part?.key
+        item.premiereDate = originallyAvailableAt
+        item.communityRating = audienceRating
         return withParents(item)
     }
 
