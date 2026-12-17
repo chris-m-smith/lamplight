@@ -1,5 +1,6 @@
 package com.etducky.lamplight.data
 
+import java.net.URLDecoder
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -35,6 +36,8 @@ data class StreamPlan(
     val container: String? = null,
     /** True when the server offered no converted stream and its address was put together here. */
     val built: Boolean = false,
+    /** Why the server is converting, in its own words, such as AudioCodecNotSupported. Empty when it did not say. */
+    val reasons: List<String> = emptyList(),
 ) {
     val playMethod: String get() = if (isTranscode) "Transcode" else "DirectStream"
 }
@@ -128,8 +131,47 @@ fun subtitleName(label: String?, language: String?, place: Int): String {
  */
 fun waitingFor(plan: StreamPlan): String = when {
     plan.local -> "Waiting for the channel to answer."
-    plan.isTranscode -> "The server is converting this title for this device. It starts once the first part is ready."
+    plan.isTranscode -> "The server is converting this title${becauseOf(plan.reasons)}. It starts once the first part is ready."
     else -> "Waiting for the server to send the file."
+}
+
+private val REASON_WORDS = mapOf(
+    "ContainerNotSupported" to "this device cannot open that kind of file",
+    "VideoCodecNotSupported" to "this device cannot play its video format",
+    "AudioCodecNotSupported" to "this device cannot play its sound format",
+    "SubtitleCodecNotSupported" to "its subtitles have to be drawn into the picture",
+    "ContainerBitrateExceedsLimit" to "its bitrate is over the limit the server allows",
+    "VideoBitrateNotSupported" to "its bitrate is over the limit the server allows",
+    "VideoResolutionNotSupported" to "its picture is larger than the limit",
+    "AudioChannelsNotSupported" to "its sound has more channels than this device takes",
+    "DirectPlayError" to "it did not play as it is",
+)
+
+/**
+ * The server's reasons for converting, as it writes them in the address of the converted stream:
+ * a list after TranscodeReasons. Empty when the address has none.
+ */
+fun transcodeReasons(address: String?): List<String> {
+    val fields = address.orEmpty().substringAfter('?', "").split('&')
+    val value = fields.firstOrNull { it.substringBefore('=').equals("TranscodeReasons", ignoreCase = true) }?.substringAfter('=', "")
+    return unescaped(value.orEmpty()).split(',').map { it.trim() }.filter { it.isNotEmpty() }
+}
+
+/** Text from an address with its escapes undone. Text with a broken escape is left as it is. */
+private fun unescaped(text: String): String = try {
+    URLDecoder.decode(text, "UTF-8")
+} catch (e: IllegalArgumentException) {
+    text
+}
+
+/** A reason in plain words. One this app has no words for is shown as the server wrote it, with its words set apart. */
+fun reasonWords(reason: String): String =
+    REASON_WORDS[reason] ?: reason.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ").lowercase()
+
+/** " because this and that", or nothing when the server gave no reason. " for this device" then stands in. */
+private fun becauseOf(reasons: List<String>): String {
+    val words = reasons.map(::reasonWords).distinct()
+    return if (words.isEmpty()) " for this device" else " because ${words.joinToString(" and ")}"
 }
 
 /** Raised when the server's answer rules playback out, with a sentence that says why. */
@@ -174,6 +216,7 @@ fun planStream(
             mediaSourceId = source.id,
             container = source.container,
             built = built,
+            reasons = transcodeReasons(source.transcodingUrl).takeIf { !direct }.orEmpty(),
             playSessionId = info.playSessionId,
             liveStreamId = source.liveStreamId,
             subtitles = externalSubtitles(baseUrl, source),
@@ -206,7 +249,7 @@ private fun convertedPath(
         "MediaSourceId" to source.id,
         "PlaySessionId" to playSessionId.orEmpty(),
         "DeviceId" to device.first,
-        "VideoCodec" to streamVideoCodecs(device.second),
+        "VideoCodec" to streamVideoCodecs(device.second, choice.limitsPicture),
         "AudioCodec" to streamAudioCodecs(device.second),
         "SegmentContainer" to "ts",
         "MaxAudioChannels" to "6",

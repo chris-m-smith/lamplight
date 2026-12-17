@@ -17,19 +17,25 @@ private val VIDEO_CODEC_BY_MIME = mapOf(
     "video/av01" to "av1",
     "video/mpeg2" to "mpeg2video",
     "video/mp4v-es" to "mpeg4",
+    "video/wvc1" to "vc1",
 )
 
-private val AUDIO_CODEC_BY_MIME = mapOf(
-    "audio/mp4a-latm" to "aac",
-    "audio/mpeg" to "mp3",
-    "audio/flac" to "flac",
-    "audio/opus" to "opus",
-    "audio/vorbis" to "vorbis",
-    "audio/raw" to "pcm",
-    "audio/ac3" to "ac3",
-    "audio/eac3" to "eac3",
-    "audio/vnd.dts" to "dts",
-    "audio/true-hd" to "truehd",
+/** Servers name uncompressed sound by its sample format, so one decoder answers to several names. */
+private val AUDIO_CODECS_BY_MIME = mapOf(
+    "audio/mp4a-latm" to listOf("aac"),
+    "audio/mpeg" to listOf("mp3"),
+    "audio/mpeg-l2" to listOf("mp2"),
+    "audio/flac" to listOf("flac"),
+    "audio/alac" to listOf("alac"),
+    "audio/opus" to listOf("opus"),
+    "audio/vorbis" to listOf("vorbis"),
+    "audio/raw" to listOf("pcm", "pcm_s16le", "pcm_s24le"),
+    "audio/ac3" to listOf("ac3"),
+    "audio/eac3" to listOf("eac3"),
+    "audio/eac3-joc" to listOf("eac3"),
+    "audio/vnd.dts" to listOf("dts"),
+    "audio/vnd.dts.hd" to listOf("dts"),
+    "audio/true-hd" to listOf("truehd"),
 )
 
 /** Formats the TV or receiver can take as a raw bitstream even without a decoder on this device. */
@@ -45,7 +51,7 @@ private val AUDIO_CODEC_BY_PASSTHROUGH = mapOf(
 fun deviceCodecs(context: Context): DeviceCodecs {
     val mimes = decoderMimes()
     val video = VIDEO_CODEC_BY_MIME.filterKeys { it in mimes }.values.toSet()
-    val audio = AUDIO_CODEC_BY_MIME.filterKeys { it in mimes }.values.toSet()
+    val audio = AUDIO_CODECS_BY_MIME.filterKeys { it in mimes }.values.flatten().toSet()
     return DeviceCodecs(video, audio + passthroughCodecs(context))
 }
 

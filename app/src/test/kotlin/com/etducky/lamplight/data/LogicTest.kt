@@ -325,11 +325,20 @@ class LogicTest {
         val repack = codecsFor(false, "m2ts", device)
         assertEquals(device.copy(direct = false), repack)
 
-        assertEquals(listOf("h264", "aac"), listOf(streamVideoCodecs(device), streamAudioCodecs(device)))
+        // What the device plays is named whether or not the original file is allowed, so the server copies
+        // every part it can and converts only the part that needs it.
+        assertEquals(listOf("h264,hevc", "aac,eac3"), listOf(streamVideoCodecs(device), streamAudioCodecs(device)))
         assertEquals(listOf("h264,hevc", "aac,eac3"), listOf(streamVideoCodecs(repack), streamAudioCodecs(repack)))
         assertEquals(listOf("h264", "aac"), listOf(streamVideoCodecs(DeviceCodecs.NONE.copy(direct = false)), streamAudioCodecs(DeviceCodecs.NONE)))
         val only = DeviceCodecs(setOf("hevc"), setOf("mp3", "ac3"), direct = false)
         assertEquals(listOf("h264,hevc", "aac,ac3,mp3"), listOf(streamVideoCodecs(only), streamAudioCodecs(only)))
+        // A picture limit has the picture remade, and leaves the sound to be copied.
+        assertEquals(listOf("h264", "h264,hevc"), listOf(streamVideoCodecs(device, limited = true), streamVideoCodecs(device, limited = false)))
+        assertEquals(listOf(false, true, true), listOf(TrackChoice(), TrackChoice(maxHeight = 720), TrackChoice(maxFrameRate = 30)).map { it.limitsPicture })
+        val open = deviceProfile(device.video, device.audio).getValue("TranscodingProfiles").jsonArray.single().jsonObject
+        assertEquals(listOf("h264,hevc", "aac,eac3"), listOf("VideoCodec", "AudioCodec").map { open.getValue(it).jsonPrimitive.content })
+        val limitedBuilt = planStream("http://x", "7", PlaybackInfo(listOf(MediaSource("ms1"))), TrackChoice(maxFrameRate = 30), "dev", repack)!!
+        assertTrue("VideoCodec=h264&AudioCodec=aac,eac3&" in limitedBuilt.url)
 
         val profile = deviceProfile(device.video, device.audio, direct = false)
         assertTrue(profile.getValue("DirectPlayProfiles").jsonArray.isEmpty())
@@ -399,15 +408,19 @@ class LogicTest {
         assertEquals(limits, profile.getValue("CodecProfiles"))
         val direct = profile.getValue("DirectPlayProfiles").jsonArray.single().jsonObject
         assertEquals(listOf("Video", "h264,hevc", "aac,ac3"), listOf("Type", "VideoCodec", "AudioCodec").map { direct.getValue(it).jsonPrimitive.content })
-        assertTrue(direct.getValue("Container").jsonPrimitive.content.contains("mkv"))
+        assertEquals("mkv,mp4,m4v,mov,ts,webm,avi,matroska,mpegts,3gp", direct.getValue("Container").jsonPrimitive.content)
         val convert = Json.parseToJsonElement(
             """[{"Type":"Video","Context":"Streaming","Protocol":"hls","Container":"ts","VideoCodec":"h264",
-               "AudioCodec":"aac","MaxAudioChannels":"6","MinSegments":"1","BreakOnNonKeyFrames":true}]""",
+               "AudioCodec":"aac,ac3","MaxAudioChannels":"6","MinSegments":"1","BreakOnNonKeyFrames":true}]""",
         )
         assertEquals(convert, profile.getValue("TranscodingProfiles"))
         val subtitles = profile.getValue("SubtitleProfiles").jsonArray.map { it.jsonObject.getValue("Format").jsonPrimitive.content to it.jsonObject.getValue("Method").jsonPrimitive.content }
         assertTrue(subtitles.contains("pgs" to "Embed"))
         assertTrue(subtitles.contains("srt" to "External"))
+        assertEquals(
+            listOf("vtt", "webvtt", "mov_text", "ttml", "dvbsub", "dvb_subtitle").map { it to "Embed" },
+            subtitles.takeLast(6),
+        )
         assertTrue(deviceProfile(emptySet(), setOf("aac")).getValue("DirectPlayProfiles").jsonArray.isEmpty())
     }
 

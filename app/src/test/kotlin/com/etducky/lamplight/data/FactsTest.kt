@@ -140,5 +140,42 @@ class FactsTest {
         )
         assertEquals("Waiting for the channel to answer.", waitingFor(plan.copy(local = true)))
         assertEquals("Waiting for the channel to answer.", waitingFor(plan.copy(local = true, isTranscode = true)))
+        assertEquals(
+            "The server is converting this title because this device cannot play its sound format. It starts once the first part is ready.",
+            waitingFor(plan.copy(isTranscode = true, reasons = listOf("AudioCodecNotSupported"))),
+        )
+        assertEquals(
+            "The server is converting this title because its bitrate is over the limit the server allows and secondary audio not supported. It starts once the first part is ready.",
+            waitingFor(plan.copy(isTranscode = true, reasons = listOf("ContainerBitrateExceedsLimit", "VideoBitrateNotSupported", "SecondaryAudioNotSupported"))),
+        )
+        assertEquals("Waiting for the server to send the file.", waitingFor(plan.copy(reasons = listOf("AudioCodecNotSupported"))))
+    }
+
+    @Test
+    fun `the server's reasons for converting are read from the address of the converted stream`() {
+        assertEquals(
+            listOf("ContainerNotSupported", "AudioCodecNotSupported"),
+            transcodeReasons("/videos/7/master.m3u8?DeviceId=d&TranscodeReasons=ContainerNotSupported,AudioCodecNotSupported&x=1"),
+        )
+        assertEquals(listOf("VideoCodecNotSupported", "DirectPlayError"), transcodeReasons("/v/master.m3u8?transcodereasons=VideoCodecNotSupported%2c%20DirectPlayError"))
+        assertEquals(listOf("A", "B"), transcodeReasons("/v?TranscodeReasons=A%2CB,,"))
+        assertEquals(listOf("A%zz"), transcodeReasons("/v?TranscodeReasons=A%zz"))
+        val none = listOf(null, "", "/v/master.m3u8", "/v/master.m3u8?x=1", "/v?TranscodeReasons=", "/v?TranscodeReasons", "/TranscodeReasons=A", "/v?NotTranscodeReasons=A", "/v?TranscodeReasonsNot=A")
+        assertEquals(List(none.size) { emptyList<String>() }, none.map { transcodeReasons(it) })
+        assertEquals("this device cannot open that kind of file", reasonWords("ContainerNotSupported"))
+        assertEquals("this device cannot play its video format", reasonWords("VideoCodecNotSupported"))
+        assertEquals("its subtitles have to be drawn into the picture", reasonWords("SubtitleCodecNotSupported"))
+        assertEquals("its picture is larger than the limit", reasonWords("VideoResolutionNotSupported"))
+        assertEquals("its sound has more channels than this device takes", reasonWords("AudioChannelsNotSupported"))
+        assertEquals("it did not play as it is", reasonWords("DirectPlayError"))
+        assertEquals("video level not supported", reasonWords("VideoLevelNotSupported"))
+        assertEquals("ref frames2 high", reasonWords("RefFrames2High"))
+        assertEquals("unknown", reasonWords("unknown"))
+
+        val source = MediaSource("ms1", supportsDirectPlay = true, directStreamUrl = "/o.mkv", transcodingUrl = "/m.m3u8?TranscodeReasons=AudioCodecNotSupported")
+        val codecs = DeviceCodecs(setOf("h264"), setOf("aac"))
+        assertEquals(emptyList<String>(), planStream("http://x", "7", PlaybackInfo(listOf(source)), TrackChoice(), "dev", codecs)!!.reasons)
+        val converted = planStream("http://x", "7", PlaybackInfo(listOf(source.copy(supportsDirectPlay = false))), TrackChoice(), "dev", codecs)!!
+        assertEquals(listOf("AudioCodecNotSupported"), converted.reasons)
     }
 }

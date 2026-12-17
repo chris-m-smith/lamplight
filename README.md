@@ -123,7 +123,8 @@ An address with no port, or with port 443, is treated as https.
 - Audio passthrough for Dolby and DTS when the TV or receiver reports support.
 - Progress reporting, so resume and watched state stay in sync with other clients.
 - A stream that fails says what the server answered, such as error 404.
-- A title that has not started after a few seconds says what it is waiting for, such as the server converting it.
+- When only part of a file needs converting, such as its sound, the server is asked to copy the rest untouched. That starts sooner than converting the whole file (Emby and Jellyfin).
+- A title that has not started after a few seconds says what it is waiting for. When the server is converting it, the message gives the server's reason, such as a sound format the device cannot play or a bitrate limit set on the server.
 
 **Search by voice**
 
