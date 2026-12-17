@@ -27,7 +27,9 @@ WORK="$(mktemp -d)"
 
 NDK_PATH="$ANDROID_HOME/ndk/$NDK_VERSION"
 if [ ! -d "$NDK_PATH" ]; then
-  yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+  # "yes" is cut off when the installer has read enough, which is not a failure.
+  (yes 2> /dev/null || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+  test -d "$NDK_PATH" || { echo "The NDK was not installed."; exit 1; }
 fi
 
 git clone --quiet --depth 1 --branch "$MEDIA3_TAG" https://github.com/androidx/media.git "$WORK/media"
