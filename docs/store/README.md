@@ -78,6 +78,7 @@ What it does:
 - Home screen with continue watching, next up, recently added and recommendations from your library.
 - Search with filters for type, genre, year and watched state, and voice search where the device offers it.
 - Plays files as they are when the TV can decode them, and asks the server to convert them when it cannot.
+- Plays DTS, Dolby TrueHD and Dolby Digital sound on devices that have no decoder of their own for it.
 - Audio track, subtitles, resolution, frame rate and version can be changed during playback.
 - Default audio and subtitle languages.
 - Skip intro, next episode autoplay, and watched and progress marks.

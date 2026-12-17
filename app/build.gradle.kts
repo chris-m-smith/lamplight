@@ -16,7 +16,7 @@ android {
         targetSdk = 36
         // Stores refuse an upload whose number is not higher than the last, so store builds count up by themselves.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
-        versionName = "1.0"
+        versionName = "1.1"
         // A store build is signed with the store key. Every other build is the full one: it has
         // playlists, opening at power-on, kiosk mode and the Apps section, and carries a package
         // name of its own so that neither store will take it as an update to the listed app.
