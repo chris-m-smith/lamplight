@@ -13,7 +13,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -25,6 +28,9 @@ import com.etducky.lamplight.data.FRAME_RATE_LIMITS
 import com.etducky.lamplight.data.HEIGHT_LIMITS
 import com.etducky.lamplight.data.Item
 import com.etducky.lamplight.data.TrackChoice
+import com.etducky.lamplight.data.foldLabel
+import com.etducky.lamplight.data.foldsUp
+import com.etducky.lamplight.data.shownChoices
 import com.etducky.lamplight.data.streamsOf
 import com.etducky.lamplight.ui.Ink
 import com.etducky.lamplight.ui.Mist
@@ -102,10 +108,21 @@ private fun <T> OptionRow(title: String, choices: List<Pair<String, T>>, current
     }
 }
 
+/**
+ * A list of choices, one to a line. A long list is folded up to the choice in effect, with a button
+ * that opens it, so the options below stay within reach. Picking from an opened list folds it again.
+ */
 @Composable
 private fun <T> OptionColumn(title: String, choices: List<Pair<String, T>>, current: T, onPick: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, color = Mist)
-        choices.forEach { (label, value) -> ToggleChip(label, value == current) { onPick(value) } }
+        if (foldsUp(choices.size)) ToggleChip(foldLabel(open, choices.size), false) { open = !open }
+        shownChoices(choices, open) { it.second == current }.forEach { (label, value) ->
+            ToggleChip(label, value == current) {
+                open = false
+                onPick(value)
+            }
+        }
     }
 }

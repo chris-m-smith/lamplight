@@ -115,7 +115,7 @@ An address with no port, or with port 443, is treated as https.
 
 - Playback of the original file when the device can decode it, and server HLS transcoding when it cannot.
 - A file the player cannot open, such as M2TS or WMV, is repackaged by the server before it plays. Video and sound the device already plays are copied, so quality is kept (Emby and Jellyfin).
-- Options during playback: picture size (original, fill, stretch, or zoom to remove black bars), resolution, frame rate, version, audio track and subtitles. Pick the gear in the player's controls, press Menu, or press Up while the controls are hidden. Audio and subtitles are both chosen there. On a touch screen there is an Options button.
+- Options during playback: picture size (original, fill, stretch, or zoom to remove black bars), resolution, frame rate, version, audio track and subtitles. Pick the gear in the player's controls, press Menu, or press Up while the controls are hidden. Audio and subtitles are both chosen there. A list with more than four choices is folded up to the one in use, with a button that shows the rest. On a touch screen there is an Options button.
 - Default audio and subtitle languages, set on the Profiles screen, replace the track a file or server marks as default.
 - Back closes the player's controls or options first, and leaves the video only from a bare picture.
 - When an episode ends, the next one starts after a 10 second countdown.
