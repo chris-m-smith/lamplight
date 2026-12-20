@@ -238,6 +238,7 @@ Jellyfin support targets 10.9 and later. Requests use the `Authorization: MediaB
 - The artwork carries the color. The interface uses five tones: ink, slate, mist, paper and one lamp yellow for progress and the main action on a screen.
 - Type is Barlow, with Barlow Condensed for titles. Both are bundled under the SIL Open Font License (see `FONT-LICENSE.txt`).
 - Home and detail pages put the focused item's backdrop behind the screen, with its title, facts and summary at the top left.
+- A summary that is cut short says Read more. Select it with the remote, or tap it, to read the whole text. Up and down scroll it, and back closes it. On iPad, a tap opens the whole summary in place.
 - Libraries are buttons along the top of Home, next to Search and the profile.
 - Coming Back to a screen puts focus on the card you left. Screens redraw from their last content at once and refresh underneath.
 - A show opens on the season you are in, with a button for the next episode. In the episode row, select plays and holding select opens the episode's page.

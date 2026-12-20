@@ -98,7 +98,7 @@ private fun VideoSummary(
         Text(item.title, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (item.title != item.name) Text(item.name, style = MaterialTheme.typography.titleLarge)
         Text(item.factsFor(choice.version), color = Mist, style = MaterialTheme.typography.bodyMedium)
-        Text(item.overview.orEmpty(), maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Overview(item.overview.orEmpty(), maxLines = 4, title = item.title)
         PlayButtons(item, choice, open)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             VersionPicker(item, choice, onChoice)
@@ -244,7 +244,7 @@ private fun SeriesHeader(series: Item, nextUp: Item?, open: (String) -> Unit) {
     ) {
         Text(series.name, style = MaterialTheme.typography.displaySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(series.facts, color = Mist, style = MaterialTheme.typography.bodyMedium)
-        Text(series.overview.orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Overview(series.overview.orEmpty(), maxLines = 3, title = series.name)
         Row(modifier = Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (nextUp != null) {
                 PillButton(onClick = { open(playerRoute(nextUp.id, nextUp.resumeTicks)) }, modifier = Modifier.initialFocus(), primary = true) {
@@ -303,10 +303,10 @@ private fun EpisodeRow(seriesId: String, seasonId: String, nextUpId: String?, op
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = SCREEN_PADDING),
             )
-            Text(
+            Overview(
                 text = focused?.overview.orEmpty(),
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                title = focused?.name.orEmpty(),
                 color = Mist,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = SCREEN_PADDING).widthIn(max = TEXT_COLUMN),

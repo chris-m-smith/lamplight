@@ -212,7 +212,7 @@ fun RequestScreen(mediaType: String, tmdbId: Int, open: (String) -> Unit) {
             ) {
                 Text(item.name, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(item.facts, color = Mist, style = MaterialTheme.typography.bodyMedium)
-                Text(item.overview.orEmpty(), maxLines = 5, overflow = TextOverflow.Ellipsis)
+                Overview(item.overview.orEmpty(), maxLines = 5, title = item.name)
                 RequestAction(seerr, item, title, offers4k, open)
             }
         }

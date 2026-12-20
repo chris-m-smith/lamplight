@@ -174,6 +174,7 @@ struct TitleBlock: View {
     let facts: String
     let overview: String?
     var overviewLines = 4
+    @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -195,9 +196,13 @@ struct TitleBlock: View {
                 Text(overview)
                     .font(Lettering.text(16))
                     .foregroundStyle(Palette.paper)
-                    .lineLimit(overviewLines)
+                    .lineLimit(expanded ? nil : overviewLines)
+                    .contentShape(Rectangle())
+                    .onTapGesture { expanded.toggle() }
+                    .accessibilityHint(expanded ? "Shows less" : "Shows the whole description")
             }
         }
         .frame(maxWidth: Layout.textColumn, alignment: .leading)
+        .onChange(of: overview) { _, _ in expanded = false }
     }
 }
