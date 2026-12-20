@@ -13,6 +13,8 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.PlayerView
@@ -20,6 +22,7 @@ import com.etducky.lamplight.LamplightApp
 import com.etducky.lamplight.data.MediaServer
 import com.etducky.lamplight.data.PlaybackEvent
 import com.etducky.lamplight.data.PlaybackReport
+import com.etducky.lamplight.data.shiftedClockUs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -27,14 +30,14 @@ private const val PROGRESS_INTERVAL_MS = 10_000L
 
 /** A player whose every request carries the server's sign-in headers, so stream URLs never contain a token. */
 @OptIn(UnstableApi::class)
-fun buildPlayer(context: Context, headers: Map<String, String>): ExoPlayer {
+fun buildPlayer(context: Context, headers: Map<String, String>, delay: AudioDelay = AudioDelay()): ExoPlayer {
     val http = DefaultHttpDataSource.Factory()
         .setAllowCrossProtocolRedirects(true)
         .setDefaultRequestProperties(headers)
     val sources = DefaultMediaSourceFactory(context).setDataSourceFactory(DefaultDataSource.Factory(context, http))
     // Try a second decoder when the first one fails, and attempt video the device only partly claims to support.
     // The bundled software sound decoder is used for sound the device has no decoder of its own for.
-    val renderers = DefaultRenderersFactory(context)
+    val renderers = DelayedRenderers(context, delay)
         .setEnableDecoderFallback(true)
         .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
     val selector = DefaultTrackSelector(context).apply {
@@ -47,6 +50,30 @@ fun buildPlayer(context: Context, headers: Map<String, String>): ExoPlayer {
         .setSeekBackIncrementMs(BUTTON_SEEK_MS)
         .setSeekForwardIncrementMs(BUTTON_SEEK_MS)
         .build()
+}
+
+/** How far the sound is moved against the picture. It can change while the title plays. */
+class AudioDelay {
+    @Volatile var ms: Int = 0
+}
+
+/** The stock renderers, with every audio renderer playing through a sink that applies [delay]. */
+@OptIn(UnstableApi::class)
+private class DelayedRenderers(context: Context, private val delay: AudioDelay) : DefaultRenderersFactory(context) {
+    override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? =
+        super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams)?.let { DelayedSink(it, delay) }
+}
+
+/**
+ * The sound sets the clock the pictures follow. Reporting its time moved ahead by the delay shows
+ * each picture that much sooner against the sound, which is the same as playing the sound later.
+ */
+@OptIn(UnstableApi::class)
+private class DelayedSink(sink: AudioSink, private val delay: AudioDelay) : ForwardingAudioSink(sink) {
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val heard = super.getCurrentPositionUs(sourceEnded)
+        return if (heard == AudioSink.CURRENT_POSITION_NOT_SET) heard else shiftedClockUs(heard, delay.ms)
+    }
 }
 
 /** How far the rewind and fast-forward buttons move. The time bar moves in finer steps. */

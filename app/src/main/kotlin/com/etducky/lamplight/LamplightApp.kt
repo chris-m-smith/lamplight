@@ -40,6 +40,9 @@ class LamplightApp : Application() {
     /** Keeps loaded grids so coming back from a detail page does not reload or lose your place. */
     val browseCache = BrowseCache()
 
+    /** How far the sound was moved for each title played since the app opened, by item id. */
+    val audioDelays = mutableMapOf<String, Int>()
+
     /** The requests server, when one has been connected in the Discover section. */
     val seerr by lazy { SeerrClient(session) }
     val playlists by lazy { PlaylistClient(session) }

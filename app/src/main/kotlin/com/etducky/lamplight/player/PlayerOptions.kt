@@ -35,6 +35,8 @@ import com.etducky.lamplight.data.streamsOf
 import com.etducky.lamplight.ui.Ink
 import com.etducky.lamplight.ui.Mist
 import com.etducky.lamplight.ui.ToggleChip
+import com.etducky.lamplight.data.nudged
+import com.etducky.lamplight.data.timingLabel
 
 private const val PANEL_ALPHA = 0.97f
 
@@ -50,6 +52,7 @@ fun PlayerOptions(
     frameRates: Boolean,
     subtitles: List<SubtitleOption>,
     details: Toggle,
+    timing: AudioTiming,
     onPick: (TrackChoice) -> Unit,
 ) {
     val stage = LocalVideoStage.current
@@ -87,14 +90,32 @@ fun PlayerOptions(
                     onPick(TrackChoice(version = it, maxHeight = choice.maxHeight, maxFrameRate = choice.maxFrameRate))
                 }
             }
+            TimingRow(timing)
             OptionRow("Playback details", listOf("Hidden" to false, "Shown" to true), details.on, details.onChange)
-            Text("Subtitles and picture size change at once. Picture size lasts for this title. Other changes restart the picture for a moment. Default languages are set on the Profiles screen.", color = Mist)
+            Text("Subtitles, picture size and sound timing change at once. Picture size and sound timing last for this title while the app is open. Other changes restart the picture for a moment. Default languages are set on the Profiles screen.", color = Mist)
         }
     }
 }
 
 /** A setting that is on or off, and what to do when it changes. */
 class Toggle(val on: Boolean, val onChange: (Boolean) -> Unit)
+
+/** The sound delay in milliseconds, positive for later, and what to do when it changes. */
+class AudioTiming(val delayMs: Int, val onChange: (Int) -> Unit)
+
+/** Moves the sound against the picture in small steps, to line up sound that is out of step. */
+@Composable
+private fun TimingRow(timing: AudioTiming) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Sound timing", color = Mist)
+        Text(timingLabel(timing.delayMs))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToggleChip("Earlier", false) { timing.onChange(nudged(timing.delayMs, -1)) }
+            ToggleChip("Later", false) { timing.onChange(nudged(timing.delayMs, 1)) }
+            ToggleChip("Reset", false) { timing.onChange(0) }
+        }
+    }
+}
 
 private fun limitChoices(limits: List<Int>, unit: String): List<Pair<String, Int>> =
     listOf("Original" to 0) + limits.map { "$it$unit" to it }

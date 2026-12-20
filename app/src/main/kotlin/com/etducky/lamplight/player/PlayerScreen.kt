@@ -168,9 +168,10 @@ private fun Playback(
     val app = app()
     val context = LocalContext.current
     val stage = LocalVideoStage.current
+    val delay = rememberAudioDelay(item)
     val player = remember {
         app.music.stop()
-        buildPlayer(context, app.headersFor(plan)).apply { start(plan, startTicks) }
+        buildPlayer(context, app.headersFor(plan), delay).apply { start(plan, startTicks) }
     }
     var error by remember { mutableStateOf<String?>(null) }
     var controlsShown by remember { mutableStateOf(false) }
@@ -225,12 +226,12 @@ private fun Playback(
         if (introOffered(intro, position, controlsShown, optionsOpen)) SkipIntroButton(onSkip = { player.skipPast(intro) })
         ChannelBanner(item.name.takeIf { leave.onZap != null })
         (error ?: waiting)?.let { Notice(it) }
-        val panel = PanelState(clock, subtitles, optionsOpen, controlsShown, details)
-        val onDetails = { shown: Boolean ->
-            details = shown
-            app.session.playbackDetails = shown
+        val detailsToggle = Toggle(details) {
+            details = it
+            app.session.playbackDetails = it
         }
-        OptionsLayer(item, choice, panel, onClose = { optionsOpen = false }, onDetails = onDetails, onPick = restartWith)
+        val panel = PanelState(clock, subtitles, optionsOpen, controlsShown, detailsToggle, timingOf(item, delay))
+        OptionsLayer(item, choice, panel, onClose = { optionsOpen = false }, onPick = restartWith)
     }
 }
 
@@ -244,10 +245,9 @@ private fun OptionsLayer(
     choice: TrackChoice,
     panel: PanelState,
     onClose: () -> Unit,
-    onDetails: (Boolean) -> Unit,
     onPick: (TrackChoice) -> Unit,
 ) {
-    val (clock, subtitles, open, controlsShown, details) = panel
+    val (clock, subtitles, open, controlsShown) = panel
     val stage = LocalVideoStage.current
     val close = {
         onClose()
@@ -256,7 +256,7 @@ private fun OptionsLayer(
     BackHandler(enabled = controlsShown && !open) { stage.hideControls() }
     BackHandler(enabled = open, onBack = close)
     if (open) {
-        PlayerOptions(item, choice, clock, app().api.limitsFrameRate, subtitles, Toggle(details, onDetails)) { wanted ->
+        PlayerOptions(item, choice, clock, app().api.limitsFrameRate, subtitles, panel.details, panel.timing) { wanted ->
             if (wanted == choice) close() else onPick(wanted)
         }
     }
@@ -268,8 +268,28 @@ private data class PanelState(
     val subtitles: List<SubtitleOption>,
     val open: Boolean,
     val controlsShown: Boolean,
-    val details: Boolean,
+    val details: Toggle,
+    val timing: AudioTiming,
 )
+
+/** The sound delay for [item], starting from the one used the last time it played since the app opened. */
+@Composable
+private fun rememberAudioDelay(item: Item): AudioDelay {
+    val app = app()
+    return remember(item.id) { AudioDelay().apply { ms = app.audioDelays[item.id] ?: 0 } }
+}
+
+/** The sound delay as the options panel shows it. A change takes effect at once and is kept for the title. */
+@Composable
+private fun timingOf(item: Item, delay: AudioDelay): AudioTiming {
+    val app = app()
+    var shown by remember(delay) { mutableIntStateOf(delay.ms) }
+    return AudioTiming(shown) {
+        shown = it
+        delay.ms = it
+        app.audioDelays[item.id] = it
+    }
+}
 
 /**
  * The series an episode belongs to, for the rating and studio an episode often leaves out.
