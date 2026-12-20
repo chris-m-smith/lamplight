@@ -138,9 +138,17 @@ fun discoverPath(filter: DiscoverFilter): String = when {
     filter.watchlist -> "/discover/watchlist"
     filter.mine -> "/request"
     filter.sort == DiscoverSort.ADDED -> "/media"
-    filter.mediaType == null && filter.genre == null && filter.service == null && filter.sort == DiscoverSort.POPULAR -> "/discover/trending"
-    filter.kind == "tv" -> "/discover/tv"
-    else -> "/discover/movies"
+    else -> discoverListing(filter)
+}
+
+/** Everything trending when nothing narrows or orders the grid, and otherwise one kind. */
+private fun discoverListing(filter: DiscoverFilter): String {
+    val narrowed = listOf(filter.mediaType, filter.genre, filter.service).filterNotNull().isNotEmpty()
+    return when {
+        !narrowed && filter.sort == DiscoverSort.POPULAR -> "/discover/trending"
+        filter.kind == "tv" -> "/discover/tv"
+        else -> "/discover/movies"
+    }
 }
 
 /** How many titles a plain list is read at a time. */
