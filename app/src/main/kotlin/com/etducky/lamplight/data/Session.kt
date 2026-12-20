@@ -63,6 +63,11 @@ class Session(context: Context) {
         get() = read("liveTvFavoritesOnly") == "true"
         set(value) = write("liveTvFavoritesOnly", value.toString())
 
+    /** Whether the player shows how the stream is played (source, format, decoder) with its controls. Off by default. */
+    var playbackDetails: Boolean
+        get() = read("playbackDetails") == "true"
+        set(value) = write("playbackDetails", value.toString())
+
     /** Whether to open the app after the device restarts. Off unless turned on from the device screen. */
     var startAtBoot: Boolean
         get() = read("startAtBoot") == "true"

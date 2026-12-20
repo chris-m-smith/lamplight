@@ -74,6 +74,7 @@ fun PlexMeta.toItem(): Item {
         mediaPath = part?.key,
         premiereDate = originallyAvailableAt,
         communityRating = audienceRating,
+        studios = listOfNotNull(studio?.let(::Studio)),
     ).withParents(this)
 }
 

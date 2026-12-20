@@ -64,6 +64,7 @@ data class PlexMeta(
     @SerialName("Marker") val markers: List<PlexMarker> = emptyList(),
     val originallyAvailableAt: String? = null,
     val audienceRating: Double? = null,
+    val studio: String? = null,
 )
 
 @DoNotMutate

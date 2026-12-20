@@ -59,6 +59,24 @@ class FactsTest {
     }
 
     @Test
+    fun `the player shows the rating, the score and the studio`() {
+        val film = Item(type = "Movie", officialRating = "PG-13", communityRating = 7.25, studios = listOf(Studio(""), Studio("Legendary"), Studio("Warner")))
+        assertEquals("PG-13$gap★ 7.3${gap}Legendary", playingFacts(film, null))
+        assertEquals("", playingFacts(Item(), null))
+        assertEquals("", playingFacts(Item(officialRating = "", studios = listOf(Studio(""))), null))
+    }
+
+    @Test
+    fun `an episode takes the rating and the studio from its series when it has none`() {
+        val series = Item(type = "Series", officialRating = "TV-MA", communityRating = 9.0, studios = listOf(Studio("HBO")))
+        val episode = Item(type = "Episode", communityRating = 8.0)
+        assertEquals("TV-MA$gap★ 8.0${gap}HBO", playingFacts(episode, series))
+        assertEquals("TV-MA${gap}HBO", playingFacts(Item(type = "Episode", officialRating = ""), series))
+        assertEquals("TV-14$gap★ 8.0${gap}AMC", playingFacts(episode.copy(officialRating = "TV-14", studios = listOf(Studio("AMC"))), series))
+        assertEquals("", playingFacts(Item(), Item(officialRating = "", studios = listOf(Studio("")))))
+    }
+
+    @Test
     fun `the line runs date, rating, length, score, genres, network`() {
         val hour = 36_000_000_000L
         val item = Item(

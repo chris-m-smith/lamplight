@@ -55,6 +55,22 @@ private val Item.genreLine: String?
 private val Item.network: String?
     get() = studios.firstOrNull()?.name?.takeIf { it.isNotEmpty() && type == "Series" }
 
+/**
+ * What the player shows over a title when the controls come up: its age rating, its audience score
+ * and who made it. An episode takes the rating and the studio from its series when it has none of its own.
+ */
+fun playingFacts(item: Item, series: Item?): String {
+    val rating = item.officialRating.present() ?: series?.officialRating.present()
+    val maker = item.studioName ?: series?.studioName
+    return listOfNotNull(rating, item.score, maker).joinToString(FACT_GAP)
+}
+
+private fun String?.present(): String? = this?.takeIf { it.isNotEmpty() }
+
+/** The first studio or network the server names. */
+private val Item.studioName: String?
+    get() = studios.firstOrNull { it.name.isNotEmpty() }?.name
+
 /** Release or air date, rating, length, score, genres and network on one line, for under a title. */
 val Item.facts: String
     get() = listOfNotNull(released, officialRating, runTimeTicks?.let(::formatRuntime), score, genreLine, network).joinToString(FACT_GAP)

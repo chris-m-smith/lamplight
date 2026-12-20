@@ -49,6 +49,7 @@ fun PlayerOptions(
     clock: String,
     frameRates: Boolean,
     subtitles: List<SubtitleOption>,
+    details: Toggle,
     onPick: (TrackChoice) -> Unit,
 ) {
     val stage = LocalVideoStage.current
@@ -86,10 +87,14 @@ fun PlayerOptions(
                     onPick(TrackChoice(version = it, maxHeight = choice.maxHeight, maxFrameRate = choice.maxFrameRate))
                 }
             }
+            OptionRow("Playback details", listOf("Hidden" to false, "Shown" to true), details.on, details.onChange)
             Text("Subtitles and picture size change at once. Picture size lasts for this title. Other changes restart the picture for a moment. Default languages are set on the Profiles screen.", color = Mist)
         }
     }
 }
+
+/** A setting that is on or off, and what to do when it changes. */
+class Toggle(val on: Boolean, val onChange: (Boolean) -> Unit)
 
 private fun limitChoices(limits: List<Int>, unit: String): List<Pair<String, Int>> =
     listOf("Original" to 0) + limits.map { "$it$unit" to it }

@@ -96,6 +96,12 @@ class PlexMappingTest {
     }
 
     @Test
+    fun `a Plex title carries its studio`() {
+        assertEquals(listOf(Studio("A24")), movie.copy(studio = "A24").toItem().studios)
+        assertEquals(emptyList<Studio>(), movie.toItem().studios)
+    }
+
+    @Test
     fun `watched means played once, or every episode played`() {
         fun played(meta: PlexMeta) = meta.toItem().userData?.played
         assertEquals(false, played(movie))

@@ -52,6 +52,7 @@ import com.etducky.lamplight.data.DeviceCodecs
 import com.etducky.lamplight.data.ExternalSubtitle
 import com.etducky.lamplight.data.Item
 import com.etducky.lamplight.data.isEpisode
+import com.etducky.lamplight.data.playingFacts
 import com.etducky.lamplight.data.neighbourChannel
 import com.etducky.lamplight.data.PlaybackReport
 import com.etducky.lamplight.LamplightApp
@@ -176,6 +177,8 @@ private fun Playback(
     var decoder by remember { mutableStateOf("") }
     var optionsOpen by remember { mutableStateOf(false) }
     var lastSeek by remember { mutableLongStateOf(0L) }
+    var details by remember { mutableStateOf(app.session.playbackDetails) }
+    val series by seriesOf(item)
     val restartWith = { wanted: TrackChoice -> onChoice(wanted, player.currentPosition * TICKS_PER_MS) }
 
     DisposableEffect(player) {
@@ -216,13 +219,19 @@ private fun Playback(
     val subtitles by rememberSubtitleOptions(player)
     Box(Modifier.fillMaxSize()) {
         if (controlsShown) {
-            TitleOverlay(item, streamSummary(plan, player.videoFormat, decoder, framesShown(player)), clock) { optionsOpen = true }
+            val summary = if (details) streamSummary(plan, player.videoFormat, decoder, framesShown(player)) else ""
+            TitleOverlay(item, playingFacts(item, series), summary, clock) { optionsOpen = true }
         }
         SeekLayer(lastSeek, controlsShown, positionText(position, player.duration), clock)
         if (introOffered(intro, position, controlsShown, optionsOpen)) SkipIntroButton(onSkip = { player.skipPast(intro) })
         ChannelBanner(item.name.takeIf { leave.onZap != null })
         (error ?: waiting)?.let { Notice(it) }
-        OptionsLayer(item, choice, PanelState(clock, subtitles, optionsOpen, controlsShown), onClose = { optionsOpen = false }, onPick = restartWith)
+        val panel = PanelState(clock, subtitles, optionsOpen, controlsShown, details)
+        val onDetails = { shown: Boolean ->
+            details = shown
+            app.session.playbackDetails = shown
+        }
+        OptionsLayer(item, choice, panel, onClose = { optionsOpen = false }, onDetails = onDetails, onPick = restartWith)
     }
 }
 
@@ -231,8 +240,15 @@ private fun Playback(
  * picture first. Only a bare picture leaves the player.
  */
 @Composable
-private fun OptionsLayer(item: Item, choice: TrackChoice, panel: PanelState, onClose: () -> Unit, onPick: (TrackChoice) -> Unit) {
-    val (clock, subtitles, open, controlsShown) = panel
+private fun OptionsLayer(
+    item: Item,
+    choice: TrackChoice,
+    panel: PanelState,
+    onClose: () -> Unit,
+    onDetails: (Boolean) -> Unit,
+    onPick: (TrackChoice) -> Unit,
+) {
+    val (clock, subtitles, open, controlsShown, details) = panel
     val stage = LocalVideoStage.current
     val close = {
         onClose()
@@ -241,14 +257,31 @@ private fun OptionsLayer(item: Item, choice: TrackChoice, panel: PanelState, onC
     BackHandler(enabled = controlsShown && !open) { stage.hideControls() }
     BackHandler(enabled = open, onBack = close)
     if (open) {
-        PlayerOptions(item, choice, clock, app().api.limitsFrameRate, subtitles) { wanted ->
+        PlayerOptions(item, choice, clock, app().api.limitsFrameRate, subtitles, Toggle(details, onDetails)) { wanted ->
             if (wanted == choice) close() else onPick(wanted)
         }
     }
 }
 
 /** What the options panel shows that comes from the player and the screen around it. */
-private data class PanelState(val clock: String, val subtitles: List<SubtitleOption>, val open: Boolean, val controlsShown: Boolean)
+private data class PanelState(
+    val clock: String,
+    val subtitles: List<SubtitleOption>,
+    val open: Boolean,
+    val controlsShown: Boolean,
+    val details: Boolean,
+)
+
+/**
+ * The series an episode belongs to, for the rating and studio an episode often leaves out.
+ * Null for anything else, and while it loads or when the server does not answer.
+ */
+@Composable
+private fun seriesOf(item: Item): State<Item?> {
+    val api = app().api
+    val id = item.seriesId.takeIf { item.isEpisode }
+    return produceState<Item?>(null, id) { value = id?.let { runCatching { api.item(it) }.getOrNull() } }
+}
 
 private fun streamSource(plan: StreamPlan): String = when {
     plan.local -> "Playlist channel"
@@ -432,9 +465,12 @@ private fun decoderListener(onDecoder: (String) -> Unit) = object : AnalyticsLis
     ) = onDecoder(decoderName)
 }
 
-/** With the controls up, the top of the screen says what is playing and how. */
+/**
+ * With the controls up, the top of the screen says what is playing, its rating and who made it.
+ * How the stream is played is added when Playback details is on in the options.
+ */
 @Composable
-private fun TitleOverlay(item: Item, summary: String, clock: String, onOptions: () -> Unit) {
+private fun TitleOverlay(item: Item, facts: String, summary: String, clock: String, onOptions: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().background(TOP_SCRIM).padding(horizontal = 48.dp, vertical = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(24.dp),
@@ -442,7 +478,8 @@ private fun TitleOverlay(item: Item, summary: String, clock: String, onOptions: 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(item.title, style = MaterialTheme.typography.headlineMedium)
             if (item.title != item.name) Text(item.name, color = Mist)
-            Text(summary, color = Mist, style = MaterialTheme.typography.bodySmall)
+            if (facts.isNotEmpty()) Text(facts, style = MaterialTheme.typography.bodyMedium)
+            if (summary.isNotEmpty()) Text(summary, color = Mist, style = MaterialTheme.typography.bodySmall)
             if (LocalIsTv.current) Text(OPTIONS_HINT, color = Mist, style = MaterialTheme.typography.bodySmall)
         }
         // A remote opens the options with Menu or Up. A touch screen has neither, so it gets a button.
