@@ -30,6 +30,7 @@ import androidx.tv.material3.Text
 import com.etducky.lamplight.data.DiscoverFilter
 import com.etducky.lamplight.data.DiscoverOptions
 import com.etducky.lamplight.data.DiscoverPager
+import com.etducky.lamplight.data.DiscoverSort
 import com.etducky.lamplight.data.Item
 import com.etducky.lamplight.data.locate
 import com.etducky.lamplight.data.matching
@@ -133,17 +134,24 @@ private fun DiscoverFilterBar(seerr: SeerrClient, filter: DiscoverFilter, onChan
         contentPadding = PaddingValues(horizontal = SCREEN_PADDING, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        item {
+            val current = filter.sort.label.takeIf { filter.sort != DiscoverSort.POPULAR }
+            PickerChip("Sort by", current, DiscoverSort.POPULAR.label, SORTS) { onChange(filter.sortedBy(it ?: DiscoverSort.POPULAR)) }
+        }
         item { ToggleChip("Movies", filter.mediaType == "movie") { onChange(filter.toggleKind("movie")) } }
         item { ToggleChip("Series", filter.mediaType == "tv") { onChange(filter.toggleKind("tv")) } }
         item { ToggleChip("On my server", filter.onServer) { onChange(filter.copy(onServer = !filter.onServer)) } }
+        item { ToggleChip("My requests", filter.mine) { onChange(filter.toggleMine()) } }
         item { ToggleChip("Watchlist", filter.watchlist) { onChange(filter.toggleWatchlist()) } }
-        // The watchlist cannot be narrowed by genre or service, so those two step aside while it is on.
-        if (!filter.watchlist) {
+        // A plain list cannot be narrowed by genre or service, so those two step aside while one is shown.
+        if (!filter.plainList) {
             item { PickerChip("Genre", filter.genre?.name, "Any", genres) { onChange(filter.copy(genre = it)) } }
             item { PickerChip("Service", filter.service?.name, "Any", services) { onChange(filter.copy(service = it)) } }
         }
     }
 }
+
+private val SORTS = DiscoverSort.entries.filter { it != DiscoverSort.POPULAR }.map { it.label to it }
 
 private suspend fun newPager(seerr: SeerrClient, filter: DiscoverFilter): DiscoverPager {
     val region = seerr.settings().streamingRegion

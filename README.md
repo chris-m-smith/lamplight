@@ -97,7 +97,7 @@ An address with no port, or with port 443, is treated as https.
 
 - Home screen with Continue watching, Next up, Recently added and Libraries.
 - The buttons along the top of Home can be rearranged. Hold Select on one to pick it up, move it with Left and Right, and press Select to put it down.
-- One browse screen for every library and for server-wide search, with a search box and a row of filter chips: type, unwatched, favorites, genre, decade and sort.
+- One browse screen for every library and for server-wide search, with a search box and a row of filter chips: sort by, type, unwatched, favorites, genre and decade. Sort by comes first and orders the grid A to Z, by recently added, by release date or by rating.
 - Poster cards show a check mark when watched and a bar for partly watched items.
 - Grids load more as you scroll and keep their place when you come back from a detail page.
 - Suggestions drawn only from your library: rows on Home based on what you watched, and "More like this" on each title's page.
@@ -147,7 +147,7 @@ An address with no port, or with port 443, is treated as https.
 
 **Discover**
 
-- Connect a Seerr requests server to see what is popular, watch what is already on your server, and request the rest. Filter chips narrow it to movies or series, to what is on your server, to a genre, to a streaming service, or to your watchlist on the requests server. Requested titles appear in the rest of the app only once they have arrived. When the requests server turns a request down, the title's page shows the reason it gave.
+- Connect a Seerr requests server to see what is popular, watch what is already on your server, and request the rest. Filter chips narrow it to movies or series, to what is on your server, to a genre, to a streaming service, to your watchlist on the requests server, or to the titles you have requested. Sort by orders the grid by what is popular, what was added to your server lately, release date or rating. Requested titles appear in the rest of the app only once they have arrived. When the requests server turns a request down, the title's page shows the reason it gave.
 
 **Tablets and phones**
 

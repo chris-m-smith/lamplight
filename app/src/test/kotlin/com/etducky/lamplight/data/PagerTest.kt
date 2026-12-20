@@ -86,6 +86,9 @@ class PagerTest {
         assertTrue(DiscoverFilter(onServer = true).isActive)
         assertTrue(DiscoverFilter(genre = SeerrNamed(1, "Drama")).isActive)
         assertTrue(DiscoverFilter(service = SeerrNamed(8, "Stream")).isActive)
+        assertTrue(DiscoverFilter(watchlist = true).isActive)
+        assertTrue(DiscoverFilter(mine = true).isActive)
+        assertTrue(DiscoverFilter(sort = DiscoverSort.RELEASED).isActive)
     }
 
     @Test

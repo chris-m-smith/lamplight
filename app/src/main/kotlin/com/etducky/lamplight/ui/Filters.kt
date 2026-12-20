@@ -42,6 +42,13 @@ fun FilterBar(
         contentPadding = PaddingValues(horizontal = SCREEN_PADDING, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        // The order comes first, where it is seen without moving along the row.
+        item {
+            val current = filter.sort.label.takeIf { filter.sort != SortOption.NAME }
+            PickerChip("Sort by", current, SortOption.NAME.label, SORTS) {
+                onChange(filter.copy(sort = it ?: SortOption.NAME))
+            }
+        }
         if (showTypes) {
             items(TYPE_CHIPS) { (label, type) ->
                 ToggleChip(label, type in filter.types) { onChange(filter.toggleType(type)) }
@@ -56,12 +63,6 @@ fun FilterBar(
         }
         item {
             PickerChip("Decade", filter.decade?.let { "${it}s" }, "Any", DECADES) { onChange(filter.copy(decade = it)) }
-        }
-        item {
-            val current = filter.sort.label.takeIf { filter.sort != SortOption.NAME }
-            PickerChip("Sort", current, SortOption.NAME.label, SORTS) {
-                onChange(filter.copy(sort = it ?: SortOption.NAME))
-            }
         }
     }
 }

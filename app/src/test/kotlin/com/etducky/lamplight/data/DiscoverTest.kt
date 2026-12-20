@@ -125,4 +125,87 @@ class DiscoverTest {
         assertEquals(listOf("tv/2"), matching(mixed, DiscoverFilter(mediaType = "tv", watchlist = true)).map { it.id })
         assertEquals(listOf("movie/3"), matching(mixed, DiscoverFilter(mediaType = "movie", onServer = true, watchlist = true)).map { it.id })
     }
+
+    @Test
+    fun `the person's own requests are a filter with a list of their own`() {
+        val mine = DiscoverFilter(mine = true)
+        assertTrue(mine.isActive)
+        assertTrue(mine.plainList)
+        assertEquals("/request", discoverPath(mine))
+        assertEquals("/request", discoverPath(mine.copy(mediaType = "tv")))
+        assertEquals(mapOf("take" to "20", "skip" to "0", "sort" to "added", "requestedBy" to "7"), discoverParameters(mine, 1, "US", me = 7))
+        assertEquals(mapOf("take" to "20", "skip" to "40", "sort" to "added", "requestedBy" to "7"), discoverParameters(mine, 3, "US", "2026-12-19", 7))
+        assertEquals(20, LISTED_PAGE)
+        // Turning it on keeps the kind and "on my server", and replaces the watchlist, any order, genre and service.
+        val narrowed = DiscoverFilter("tv", true, SeerrNamed(35, "Comedy"), SeerrNamed(8, "Stream"), watchlist = true, sort = DiscoverSort.RATING)
+        assertEquals(DiscoverFilter(mediaType = "tv", onServer = true, mine = true), narrowed.toggleMine())
+        assertEquals(DiscoverFilter(mediaType = "tv", onServer = true), narrowed.toggleMine().toggleMine())
+        assertEquals(DiscoverFilter(watchlist = true), mine.toggleWatchlist())
+        // Changing kind keeps it on, with its order.
+        assertEquals(DiscoverFilter(mediaType = "movie", mine = true), mine.toggleKind("movie"))
+        assertEquals(DiscoverFilter(mediaType = "tv", sort = DiscoverSort.RATING), DiscoverFilter(sort = DiscoverSort.RATING, genre = SeerrNamed(1, "x")).toggleKind("tv"))
+    }
+
+    @Test
+    fun `a discover grid can be put in an order`() {
+        val plain = DiscoverFilter()
+        assertEquals(listOf(false, false), listOf(plain.isActive, plain.plainList))
+        assertEquals(listOf("Popular", "Recently added", "Release date", "Rating"), DiscoverSort.entries.map { it.label })
+        // Any order but the usual one shows a grid, of movies unless series is chosen.
+        val released = plain.sortedBy(DiscoverSort.RELEASED)
+        assertTrue(released.isActive)
+        assertEquals(false, released.plainList)
+        assertEquals("/discover/movies", discoverPath(released))
+        assertEquals("/discover/tv", discoverPath(released.copy(mediaType = "tv")))
+        assertEquals("/discover/trending", discoverPath(plain.sortedBy(DiscoverSort.POPULAR)))
+        assertEquals(
+            mapOf("page" to "2", "sortBy" to "primary_release_date.desc", "primaryReleaseDateLte" to "2026-12-19"),
+            discoverParameters(released, 2, "US", "2026-12-19"),
+        )
+        assertEquals(
+            mapOf("page" to "1", "sortBy" to "first_air_date.desc", "firstAirDateLte" to "2026-12-19"),
+            discoverParameters(released.copy(mediaType = "tv"), 1, "US", "2026-12-19"),
+        )
+        val rated = DiscoverFilter(genre = SeerrNamed(35, "Comedy")).sortedBy(DiscoverSort.RATING)
+        assertEquals(mapOf("page" to "1", "genre" to "35", "sortBy" to "vote_average.desc", "voteCountGte" to "200"), discoverParameters(rated, 1, "US", "2026-12-19"))
+        assertEquals(mapOf("page" to "1"), discoverParameters(DiscoverFilter(mediaType = "tv"), 1, "US", "2026-12-19"))
+        assertEquals(mapOf("page" to "4"), discoverParameters(DiscoverFilter(watchlist = true), 4, "US", "2026-12-19", 7))
+        // An order replaces the watchlist and the person's own requests, and keeps genre and service.
+        val busy = DiscoverFilter("tv", true, SeerrNamed(35, "Comedy"), SeerrNamed(8, "Stream"), watchlist = true, mine = true)
+        assertEquals(busy.copy(watchlist = false, mine = false, sort = DiscoverSort.RATING), busy.sortedBy(DiscoverSort.RATING))
+    }
+
+    @Test
+    fun `recently added is an order with a list of its own`() {
+        val busy = DiscoverFilter("tv", true, SeerrNamed(35, "Comedy"), SeerrNamed(8, "Stream"), watchlist = true, mine = true)
+        val added = busy.sortedBy(DiscoverSort.ADDED)
+        assertEquals(DiscoverFilter(mediaType = "tv", onServer = true, sort = DiscoverSort.ADDED), added)
+        assertEquals(listOf(true, true), listOf(added.isActive, added.plainList))
+        assertEquals(true, DiscoverFilter(watchlist = true).plainList)
+        assertEquals("/media", discoverPath(added))
+        assertEquals(mapOf("take" to "20", "skip" to "20", "filter" to "allavailable", "sort" to "mediaAdded"), discoverParameters(added, 2, "US", "2026-12-19", 7))
+        // The watchlist and the person's own requests come before an order when both are somehow set.
+        assertEquals("/discover/watchlist", discoverPath(added.copy(watchlist = true, mine = true)))
+        assertEquals("/request", discoverPath(added.copy(mine = true)))
+        assertEquals("requestedBy", discoverParameters(added.copy(mine = true), 1, "US").keys.last())
+    }
+
+    @Test
+    fun `a plain list names each title once, whether it holds requests or library entries`() {
+        val requests = SeerrListed(
+            SeerrPageInfo(pages = 3, page = 1),
+            listOf(
+                SeerrListedEntry(media = SeerrListedEntry(603, "movie")),
+                SeerrListedEntry(media = SeerrListedEntry(1399, "tv")),
+                SeerrListedEntry(media = SeerrListedEntry(603, "movie")),
+                SeerrListedEntry(media = SeerrListedEntry(0, "movie")),
+                SeerrListedEntry(media = SeerrListedEntry(5, "person")),
+                SeerrListedEntry(tmdbId = 9, mediaType = "movie", media = SeerrListedEntry(10, "tv")),
+            ),
+        )
+        assertEquals(listOf("movie" to 603, "tv" to 1399, "tv" to 10), listedTitles(requests))
+        val library = SeerrListed(results = listOf(SeerrListedEntry(1, "movie"), SeerrListedEntry(2, "tv"), SeerrListedEntry(1, "tv"), SeerrListedEntry(-1, "tv"), SeerrListedEntry()))
+        assertEquals(listOf("movie" to 1, "tv" to 2, "tv" to 1), listedTitles(library))
+        assertEquals(emptyList<Pair<String, Int>>(), listedTitles(SeerrListed()))
+    }
 }

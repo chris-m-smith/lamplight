@@ -69,6 +69,18 @@ data class SeerrPage(val page: Int = 1, val totalPages: Int = 1, val results: Li
 @Serializable
 data class SeerrNamed(val id: Int = 0, val name: String = "", val displayPriority: Int = 0)
 
+/**
+ * The orders a Discover grid can be put in. [movieSort] and [seriesSort] are the requests server's
+ * names for the order, which differ by kind where a date is involved.
+ */
+@DoNotMutate
+enum class DiscoverSort(val label: String, val movieSort: String, val seriesSort: String) {
+    POPULAR("Popular", "popularity.desc", "popularity.desc"),
+    ADDED("Recently added", "", ""),
+    RELEASED("Release date", "primary_release_date.desc", "first_air_date.desc"),
+    RATING("Rating", "vote_average.desc", "vote_average.desc"),
+}
+
 /** The state of the Discover filter chips. The default value means "no filter", which shows the shelves. */
 @Serializable
 data class DiscoverFilter(
@@ -78,18 +90,39 @@ data class DiscoverFilter(
     val service: SeerrNamed? = null,
     /** Only titles on the signed-in person's watchlist on the requests server. */
     val watchlist: Boolean = false,
+    /** Only titles the signed-in person has asked for. */
+    val mine: Boolean = false,
+    val sort: DiscoverSort = DiscoverSort.POPULAR,
 ) {
-    val isActive: Boolean get() = mediaType != null || onServer || genre != null || service != null || watchlist
+    val isActive: Boolean
+        get() = mediaType != null || onServer || genre != null || service != null || watchlist || mine || sort != DiscoverSort.POPULAR
 
     /** Genres and services are listed per kind, so a kind is always in effect. Movies unless series is chosen. */
     val kind: String get() = mediaType ?: "movie"
 
-    /** Choosing a kind again clears it. Changing kind drops the genre and service, whose ids differ by kind. */
-    fun toggleKind(type: String): DiscoverFilter =
-        DiscoverFilter(mediaType = type.takeIf { it != mediaType }, onServer = onServer, watchlist = watchlist)
+    /**
+     * The watchlist, the person's own requests and what was added lately each come as a plain list of
+     * titles in an order of their own. Such a list cannot be narrowed by genre or service, or sorted.
+     */
+    val plainList: Boolean get() = watchlist || mine || sort == DiscoverSort.ADDED
 
-    /** The watchlist comes as a plain list of titles, which cannot be narrowed by genre or service, so those are dropped. */
+    /** Choosing a kind again clears it. Changing kind drops the genre and service, whose ids differ by kind. */
+    fun toggleKind(type: String): DiscoverFilter = copy(mediaType = type.takeIf { it != mediaType }, genre = null, service = null)
+
+    /** Turning the watchlist on replaces any other plain list, and drops the genre and service. */
     fun toggleWatchlist(): DiscoverFilter = DiscoverFilter(mediaType = mediaType, onServer = onServer, watchlist = !watchlist)
+
+    /** Turning the person's own requests on replaces any other plain list, and drops the genre and service. */
+    fun toggleMine(): DiscoverFilter = DiscoverFilter(mediaType = mediaType, onServer = onServer, mine = !mine)
+
+    /**
+     * Puts the grid in an order. Recently added is a plain list, so it drops the genre and service.
+     * Any order replaces the watchlist and the person's own requests, which have an order of their own.
+     */
+    fun sortedBy(order: DiscoverSort): DiscoverFilter = when (order) {
+        DiscoverSort.ADDED -> DiscoverFilter(mediaType = mediaType, onServer = onServer, sort = order)
+        else -> copy(watchlist = false, mine = false, sort = order)
+    }
 }
 
 /** What a kind of title can be filtered by. */
@@ -97,24 +130,82 @@ data class DiscoverFilter(
 data class DiscoverOptions(val genres: List<SeerrNamed>, val services: List<SeerrNamed>)
 
 /**
- * The watchlist has a list of its own. Otherwise, with only "on my server" chosen, everything
- * trending is searched, and any other filter lists one kind.
+ * The watchlist, the person's own requests and what was added lately each have a list of their own.
+ * Otherwise, with only "on my server" chosen, everything trending is searched, and any other filter
+ * or order lists one kind.
  */
 fun discoverPath(filter: DiscoverFilter): String = when {
     filter.watchlist -> "/discover/watchlist"
-    filter.mediaType == null && filter.genre == null && filter.service == null -> "/discover/trending"
+    filter.mine -> "/request"
+    filter.sort == DiscoverSort.ADDED -> "/media"
+    filter.mediaType == null && filter.genre == null && filter.service == null && filter.sort == DiscoverSort.POPULAR -> "/discover/trending"
     filter.kind == "tv" -> "/discover/tv"
     else -> "/discover/movies"
 }
 
-fun discoverParameters(filter: DiscoverFilter, page: Int, region: String): Map<String, String> = buildMap {
-    put("page", page.toString())
+/** How many titles a plain list is read at a time. */
+const val LISTED_PAGE = 20
+
+/** A title needs this many votes to be placed by rating, so one vote of ten does not put it first. */
+private const val RATED_BY = 200
+
+/**
+ * What is asked of the requests server for one page. [today] keeps a grid ordered by release date
+ * to what is out, and [me] is the signed-in person's id there, for their own requests.
+ */
+fun discoverParameters(filter: DiscoverFilter, page: Int, region: String, today: String = "", me: Int = 0): Map<String, String> = when {
+    filter.watchlist -> mapOf("page" to page.toString())
+    filter.mine -> listedPage(page) + mapOf("sort" to "added", "requestedBy" to me.toString())
+    filter.sort == DiscoverSort.ADDED -> listedPage(page) + mapOf("filter" to "allavailable", "sort" to "mediaAdded")
+    else -> mapOf("page" to page.toString()) + narrowing(filter, region) + ordering(filter, today)
+}
+
+/** The requests server reads its plain lists by how many to take and how many to pass over. */
+private fun listedPage(page: Int): Map<String, String> =
+    mapOf("take" to LISTED_PAGE.toString(), "skip" to ((page - 1) * LISTED_PAGE).toString())
+
+private fun narrowing(filter: DiscoverFilter, region: String): Map<String, String> = buildMap {
     filter.genre?.let { put("genre", it.id.toString()) }
     filter.service?.let {
         put("watchProviders", it.id.toString())
         put("watchRegion", region)
     }
 }
+
+private fun ordering(filter: DiscoverFilter, today: String): Map<String, String> {
+    val series = filter.kind == "tv"
+    return when (filter.sort) {
+        DiscoverSort.RELEASED -> mapOf(
+            "sortBy" to if (series) filter.sort.seriesSort else filter.sort.movieSort,
+            (if (series) "firstAirDateLte" else "primaryReleaseDateLte") to today,
+        )
+        DiscoverSort.RATING -> mapOf("sortBy" to filter.sort.movieSort, "voteCountGte" to RATED_BY.toString())
+        else -> emptyMap()
+    }
+}
+
+/** One entry of a plain list. A request names its title under media, and the library list names it directly. */
+@DoNotMutate
+@Serializable
+data class SeerrListedEntry(val tmdbId: Int = 0, val mediaType: String = "", val media: SeerrListedEntry? = null)
+
+@DoNotMutate
+@Serializable
+data class SeerrPageInfo(val pages: Int = 1, val page: Int = 1)
+
+@DoNotMutate
+@Serializable
+data class SeerrListed(val pageInfo: SeerrPageInfo = SeerrPageInfo(), val results: List<SeerrListedEntry> = emptyList())
+
+/**
+ * The titles a plain list names, as kind and id, each once and in the list's order. A title asked
+ * for twice, such as once in 4K, appears twice in the list. Entries that name no title are left out.
+ */
+fun listedTitles(listed: SeerrListed): List<Pair<String, Int>> = listed.results
+    .map { it.media ?: it }
+    .filter { it.tmdbId > 0 && it.mediaType in listOf("movie", "tv") }
+    .map { it.mediaType to it.tmdbId }
+    .distinct()
 
 /**
  * Applies the filters the requests server does not: whether the title is already in the library,
@@ -326,12 +417,28 @@ class SeerrClient(private val session: Session) {
     suspend fun upcomingMovies(): List<SeerrTitle> =
         titles("/discover/movies") { parameter("primaryReleaseDateGte", LocalDate.now().toString()) }
 
-    suspend fun discover(filter: DiscoverFilter, page: Int, region: String): SeerrPage {
-        if (filter.watchlist) return watchlist(page)
-        return client.get {
+    suspend fun discover(filter: DiscoverFilter, page: Int, region: String): SeerrPage = when {
+        filter.watchlist -> watchlist(page)
+        filter.plainList -> listed(filter, page, region)
+        else -> client.get {
             seerr(discoverPath(filter))
-            discoverParameters(filter, page, region).forEach { (name, value) -> parameter(name, value) }
+            discoverParameters(filter, page, region, LocalDate.now().toString()).forEach { (name, value) -> parameter(name, value) }
         }.body()
+    }
+
+    /**
+     * One page of the signed-in person's own requests, or of what was added to the library lately.
+     * These lists hold ids only, so each title is looked up, all at once. A title that can no longer
+     * be found is left out.
+     */
+    private suspend fun listed(filter: DiscoverFilter, page: Int, region: String): SeerrPage = coroutineScope {
+        val me = if (filter.mine) client.get { seerr("/auth/me") }.body<SeerrNamed>().id else 0
+        val listed: SeerrListed = client.get {
+            seerr(discoverPath(filter))
+            discoverParameters(filter, page, region, me = me).forEach { (name, value) -> parameter(name, value) }
+        }.body()
+        val titles = listedTitles(listed).map { (kind, id) -> async { runCatching { title(kind, id) }.getOrNull() } }.awaitAll()
+        SeerrPage(page, listed.pageInfo.pages, titles.filterNotNull())
     }
 
     /**
