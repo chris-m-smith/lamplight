@@ -219,8 +219,7 @@ private fun Playback(
     val subtitles by rememberSubtitleOptions(player)
     Box(Modifier.fillMaxSize()) {
         if (controlsShown) {
-            val summary = if (details) streamSummary(plan, player.videoFormat, decoder, framesShown(player)) else ""
-            TitleOverlay(item, playingFacts(item, series), summary, clock) { optionsOpen = true }
+            TitleOverlay(item, playingFacts(item, series), detailsLine(details, plan, player, decoder), clock) { optionsOpen = true }
         }
         SeekLayer(lastSeek, controlsShown, positionText(position, player.duration), clock)
         if (introOffered(intro, position, controlsShown, optionsOpen)) SkipIntroButton(onSkip = { player.skipPast(intro) })
@@ -441,6 +440,10 @@ private fun streamSummary(plan: StreamPlan, video: Format?, decoder: String, fra
     val picture = video?.let { "${it.codecs ?: it.sampleMimeType.orEmpty()}  ${it.width}x${it.height}     ${dynamicRange(it)}" }
     return listOf(source, picture ?: "no video playing", decoder, "$frames frames shown").filter { it.isNotEmpty() }.joinToString("     ")
 }
+
+/** The stream summary when Playback details is on, and nothing when it is off. */
+private fun detailsLine(details: Boolean, plan: StreamPlan, player: ExoPlayer, decoder: String): String =
+    if (details) streamSummary(plan, player.videoFormat, decoder, framesShown(player)) else ""
 
 /** How many pictures the decoder has handed to the screen. Zero with sound playing means no picture is arriving. */
 @OptIn(UnstableApi::class)
