@@ -92,7 +92,7 @@ fun PlayerOptions(
             }
             TimingRow(timing)
             OptionRow("Playback details", listOf("Hidden" to false, "Shown" to true), details.on, details.onChange)
-            Text("Subtitles, picture size and sound timing change at once. Picture size and sound timing last for this title while the app is open. Other changes restart the picture for a moment. Default languages are set on the Profiles screen.", color = Mist)
+            Text("Subtitles, picture size and sound timing change at once. Picture size lasts for this title. Sound timing is kept for this title until the app closes. Other changes restart the picture for a moment. Default languages are set on the Profiles screen.", color = Mist)
         }
     }
 }
