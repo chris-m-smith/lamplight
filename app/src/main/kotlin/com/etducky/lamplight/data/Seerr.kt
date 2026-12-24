@@ -33,6 +33,8 @@ private const val SERVICE_LIMIT = 24
 private const val MAX_PAGES_PER_LOAD = 10
 private const val FORBIDDEN = 403
 private val WATCHLIST_NOT_KEPT = listOf(404, 405)
+private const val ALREADY_LISTED = 409
+private const val NOT_LISTED = 404
 private const val TICKS_PER_MINUTE = 600_000_000L
 
 private val seerrJson = Json {
@@ -348,6 +350,32 @@ fun SeerrTitle.toItem(): Item = Item(
     status = status,
 )
 
+/**
+ * Whether the requests server's answer means the watchlist is now as asked. Besides plain success,
+ * that is error 409 when adding a title already on the list, and error 404 when taking off one
+ * that is not on it.
+ */
+fun watchlistSettled(listed: Boolean, status: Int): Boolean =
+    status in 200..299 || status == (if (listed) ALREADY_LISTED else NOT_LISTED)
+
+/** The signed-in person on the requests server. An account that signs in through Plex carries its Plex id and name. */
+@DoNotMutate
+@Serializable
+data class SeerrMe(val id: Int = 0, val plexId: Int? = null, val plexUsername: String? = null)
+
+/**
+ * What to tell someone whose title was just put on the watchlist. For an account linked to Plex the
+ * requests server shows the Plex watchlist and leaves out its own, so the title will not appear there.
+ */
+fun watchlistNote(listed: Boolean, me: SeerrMe): String {
+    val plex = me.plexId != null || !me.plexUsername.isNullOrBlank()
+    return if (listed && plex) PLEX_WATCHLIST_NOTE else ""
+}
+
+const val PLEX_WATCHLIST_NOTE =
+    "Saved. Your account on the requests server is linked to Plex, and for such accounts it shows the Plex watchlist. " +
+        "This title will not appear there unless it is added in Plex."
+
 /** What the watchlist button says: what pressing it does. */
 fun watchlistLabel(listed: Boolean): String = if (listed) "Remove from watchlist" else "Add to watchlist"
 
@@ -466,7 +494,7 @@ class SeerrClient(private val session: Session) {
      * be found is left out.
      */
     private suspend fun listed(filter: DiscoverFilter, page: Int, region: String): SeerrPage = coroutineScope {
-        val me = if (filter.mine) client.get { seerr("/auth/me") }.body<SeerrNamed>().id else 0
+        val me = if (filter.mine) client.get { seerr("/auth/me") }.body<SeerrMe>().id else 0
         val listed: SeerrListed = client.get {
             seerr(discoverPath(filter))
             discoverParameters(filter, page, region, me = me).forEach { (name, value) -> parameter(name, value) }
@@ -526,8 +554,11 @@ class SeerrClient(private val session: Session) {
         if (!response.status.isSuccess()) error(requestProblem(response.status.value, reasonIn(response)))
     }
 
-    /** Puts a title on the signed-in person's watchlist, or takes it off. */
-    suspend fun setOnWatchlist(title: SeerrTitle, listed: Boolean) {
+    /**
+     * Puts a title on the signed-in person's watchlist, or takes it off. Gives back a note for the
+     * person when there is something to tell them, and nothing otherwise.
+     */
+    suspend fun setOnWatchlist(title: SeerrTitle, listed: Boolean): String {
         val response = if (listed) {
             client.post {
                 expectSuccess = false
@@ -539,9 +570,13 @@ class SeerrClient(private val session: Session) {
             client.delete {
                 expectSuccess = false
                 seerr("/watchlist/${title.id}")
+                // The server keeps movies and series apart, and refuses the request without the kind.
+                parameter("mediaType", title.mediaType)
             }
         }
-        if (!response.status.isSuccess()) error(watchlistProblem(response.status.value, reasonIn(response)))
+        if (!watchlistSettled(listed, response.status.value)) error(watchlistProblem(response.status.value, reasonIn(response)))
+        val me = runCatching { client.get { seerr("/auth/me") }.body<SeerrMe>() }.getOrDefault(SeerrMe())
+        return watchlistNote(listed, me)
     }
 
     private suspend fun titles(path: String, configure: HttpRequestBuilder.() -> Unit = {}): List<SeerrTitle> {

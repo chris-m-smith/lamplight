@@ -251,9 +251,9 @@ private fun WatchlistButton(seerr: SeerrClient, title: SeerrTitle, onProblem: (S
     var listed by remember(title.mediaType, title.id) { mutableStateOf(title.onUserWatchlist) }
     PillButton(onClick = {
         scope.launchSafely(onError = onProblem) {
-            seerr.setOnWatchlist(title, !listed)
+            val note = seerr.setOnWatchlist(title, !listed)
             listed = !listed
-            onProblem("")
+            onProblem(note)
             // A watchlist grid that was kept for coming Back to would show the list as it was.
             cache.forget { it.startsWith("discoverGrid/") && "watchlist=true" in it }
         }

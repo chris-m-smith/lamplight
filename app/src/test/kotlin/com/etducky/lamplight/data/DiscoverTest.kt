@@ -138,6 +138,16 @@ class DiscoverTest {
         assertEquals("The requests server did not change your watchlist (error 403).", watchlistProblem(403, null))
         assertEquals("The requests server did not change your watchlist (error 406).", watchlistProblem(406, ""))
         assertEquals("The requests server did not change your watchlist (error 500).", watchlistProblem(500, null))
+        // A title already on the list, or already off it, is as asked.
+        assertEquals(listOf(true, true, true, true, false, false, false, false), listOf(200, 201, 299, 409, 199, 300, 404, 500).map { watchlistSettled(true, it) })
+        assertEquals(listOf(true, true, true, false, false, false, false), listOf(200, 204, 404, 409, 199, 300, 400).map { watchlistSettled(false, it) })
+        // An account linked to Plex is told its Plex watchlist is what the server shows.
+        assertEquals("", watchlistNote(true, SeerrMe(7)))
+        assertEquals("", watchlistNote(true, SeerrMe(7, plexUsername = "  ")))
+        assertEquals(PLEX_WATCHLIST_NOTE, watchlistNote(true, SeerrMe(7, plexId = 12)))
+        assertEquals(PLEX_WATCHLIST_NOTE, watchlistNote(true, SeerrMe(7, plexUsername = "ann")))
+        assertEquals("", watchlistNote(false, SeerrMe(7, plexId = 12, plexUsername = "ann")))
+        assertTrue(PLEX_WATCHLIST_NOTE.startsWith("Saved. Your account on the requests server is linked to Plex"))
     }
 
     @Test
