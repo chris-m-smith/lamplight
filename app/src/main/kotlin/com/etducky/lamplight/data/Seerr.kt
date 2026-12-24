@@ -6,6 +6,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.expectSuccess
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
@@ -31,6 +32,7 @@ private const val RECENT_REQUESTS = 12
 private const val SERVICE_LIMIT = 24
 private const val MAX_PAGES_PER_LOAD = 10
 private const val FORBIDDEN = 403
+private val WATCHLIST_NOT_KEPT = listOf(404, 405)
 private const val TICKS_PER_MINUTE = 600_000_000L
 
 private val seerrJson = Json {
@@ -245,6 +247,8 @@ data class SeerrTitle(
     val status: String? = null,
     val lastAirDate: String? = null,
     val networks: List<SeerrNamed> = emptyList(),
+    /** Whether the signed-in person has the title on their watchlist. Sent for one title looked up on its own. */
+    val onUserWatchlist: Boolean = false,
 )
 
 /** The library id is filled in once the title is on the media server. Its name depends on the server kind. */
@@ -302,6 +306,11 @@ private data class SeerrLogin(val username: String, val password: String)
 @Serializable
 private data class SeerrPlexLogin(val authToken: String)
 
+/** A title for the watchlist. The server keeps the name with it, to show the list without looking each title up. */
+@DoNotMutate
+@Serializable
+private data class SeerrWatchlistEntry(val tmdbId: Int, val mediaType: String, val title: String)
+
 @DoNotMutate
 @Serializable
 private data class SeerrNewRequest(val mediaType: String, val mediaId: Int, val seasons: String? = null, val is4k: Boolean = false)
@@ -338,6 +347,23 @@ fun SeerrTitle.toItem(): Item = Item(
     studios = networks.map { Studio(it.name) },
     status = status,
 )
+
+/** What the watchlist button says: what pressing it does. */
+fun watchlistLabel(listed: Boolean): String = if (listed) "Remove from watchlist" else "Add to watchlist"
+
+/**
+ * What to say when the requests server does not change the watchlist. Its own reason is passed on
+ * when it gives one. Some servers keep the watchlist with the media server account and take no
+ * changes to it, which they answer with error 404 or 405.
+ */
+fun watchlistProblem(status: Int, reason: String?): String {
+    val said = reason.orEmpty().trim()
+    return when {
+        said.isNotEmpty() -> "The requests server did not change your watchlist. It said: $said"
+        status in WATCHLIST_NOT_KEPT -> "This requests server does not take watchlist changes (error $status). Its watchlist may be kept by your media server account."
+        else -> "The requests server did not change your watchlist (error $status)."
+    }
+}
 
 /**
  * What to say when the requests server turns a request down. Its own reason is passed on when it
@@ -498,6 +524,24 @@ class SeerrClient(private val session: Session) {
             setBody(SeerrNewRequest(mediaType, id, seasons = "all".takeIf { mediaType == "tv" }, is4k = is4k))
         }
         if (!response.status.isSuccess()) error(requestProblem(response.status.value, reasonIn(response)))
+    }
+
+    /** Puts a title on the signed-in person's watchlist, or takes it off. */
+    suspend fun setOnWatchlist(title: SeerrTitle, listed: Boolean) {
+        val response = if (listed) {
+            client.post {
+                expectSuccess = false
+                seerr("/watchlist")
+                contentType(ContentType.Application.Json)
+                setBody(SeerrWatchlistEntry(title.id, title.mediaType, title.title ?: title.name.orEmpty()))
+            }
+        } else {
+            client.delete {
+                expectSuccess = false
+                seerr("/watchlist/${title.id}")
+            }
+        }
+        if (!response.status.isSuccess()) error(watchlistProblem(response.status.value, reasonIn(response)))
     }
 
     private suspend fun titles(path: String, configure: HttpRequestBuilder.() -> Unit = {}): List<SeerrTitle> {

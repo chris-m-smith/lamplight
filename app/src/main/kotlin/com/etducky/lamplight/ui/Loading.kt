@@ -52,6 +52,11 @@ class ScreenCache {
         values.putIfAbsent(key, value)
     }
 
+    /** Drops what was kept under the keys that match, so those screens load afresh. */
+    fun forget(matches: (String) -> Boolean) {
+        values.keys.removeAll(matches)
+    }
+
     fun clear() = values.clear()
 }
 

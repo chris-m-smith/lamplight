@@ -37,6 +37,7 @@ import com.etducky.lamplight.data.matching
 import com.etducky.lamplight.data.RequestState
 import com.etducky.lamplight.data.SeerrClient
 import com.etducky.lamplight.data.SeerrTitle
+import com.etducky.lamplight.data.watchlistLabel
 import com.etducky.lamplight.data.ServerKind
 import com.etducky.lamplight.data.Shelf
 import com.etducky.lamplight.data.facts
@@ -237,8 +238,26 @@ private fun RequestAction(seerr: SeerrClient, item: Item, title: SeerrTitle, off
             RequestButton(seerr, title, title.state(), "Request", is4k = false, onProblem = { problem = it })
         }
         if (offers4k) RequestButton(seerr, title, title.state4k(), "Request in 4K", is4k = true, onProblem = { problem = it })
+        WatchlistButton(seerr, title, onProblem = { problem = it })
     }
     Text(problem, color = Mist)
+}
+
+/** Puts the title on the person's watchlist on the requests server, or takes it off. The label says which. */
+@Composable
+private fun WatchlistButton(seerr: SeerrClient, title: SeerrTitle, onProblem: (String) -> Unit) {
+    val cache = app().screenCache
+    val scope = rememberCoroutineScope()
+    var listed by remember(title.mediaType, title.id) { mutableStateOf(title.onUserWatchlist) }
+    PillButton(onClick = {
+        scope.launchSafely(onError = onProblem) {
+            seerr.setOnWatchlist(title, !listed)
+            listed = !listed
+            onProblem("")
+            // A watchlist grid that was kept for coming Back to would show the list as it was.
+            cache.forget { it.startsWith("discoverGrid/") && "watchlist=true" in it }
+        }
+    }) { Text(watchlistLabel(listed)) }
 }
 
 /** Finds the title in the library first, so Watch always opens the title that was chosen. */

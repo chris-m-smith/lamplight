@@ -127,6 +127,20 @@ class DiscoverTest {
     }
 
     @Test
+    fun `a title's page can put it on the watchlist and take it off`() {
+        assertEquals("Add to watchlist", watchlistLabel(false))
+        assertEquals("Remove from watchlist", watchlistLabel(true))
+        assertEquals(false, SeerrTitle().onUserWatchlist)
+        assertEquals("The requests server did not change your watchlist. It said: Not allowed.", watchlistProblem(403, "  Not allowed. "))
+        val notKept = "This requests server does not take watchlist changes (error 404). Its watchlist may be kept by your media server account."
+        assertEquals(notKept, watchlistProblem(404, null))
+        assertEquals(notKept.replace("404", "405"), watchlistProblem(405, "   "))
+        assertEquals("The requests server did not change your watchlist (error 403).", watchlistProblem(403, null))
+        assertEquals("The requests server did not change your watchlist (error 406).", watchlistProblem(406, ""))
+        assertEquals("The requests server did not change your watchlist (error 500).", watchlistProblem(500, null))
+    }
+
+    @Test
     fun `the person's own requests are a filter with a list of their own`() {
         val mine = DiscoverFilter(mine = true)
         assertTrue(mine.isActive)
