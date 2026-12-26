@@ -604,7 +604,7 @@ final class PlexServerTests: XCTestCase {
             try await server.login(server: "a", username: "b", password: "c")
             XCTFail("expected a failure")
         } catch {
-            XCTAssertEqual(friendlyMessage(error), "Plex signs in with a link code.")
+            XCTAssertEqual(friendlyMessage(error), "Plex signs in with a Plex account or a link code.")
         }
     }
 
