@@ -78,14 +78,29 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
     override val streamHeaders: Map<String, String>
         get() = if (isJellyfin) mapOf("Authorization" to identity(session.token)) else mapOf("X-Emby-Token" to session.token)
 
+    /**
+     * Signs in to the server at the address, as the kind of server it turns out to be. Emby and
+     * Jellyfin take the same username and password, so picking the other one of the two on the
+     * sign-in screen still signs in, and the profile is saved as what the server is.
+     */
     override suspend fun login(server: String, username: String, password: String) {
-        val base = normalizeServerUrl(server, kind)
+        val found = serverKindOf(publicInfo(server), kind)
+        val base = normalizeServerUrl(server, found)
         val result: AuthResult = client.post {
             url("$base/Users/AuthenticateByName")
-            header(if (isJellyfin) "Authorization" else "X-Emby-Authorization", identity(token = ""))
+            header(if (found == ServerKind.JELLYFIN) "Authorization" else "X-Emby-Authorization", identity(token = "", found))
             jsonBody(LoginRequest(username, password))
         }.body()
-        session.signIn(Profile(result.user.id, result.user.name, result.accessToken, base, kind, hostOf(base)))
+        session.signIn(Profile(result.user.id, result.user.name, result.accessToken, base, found, hostOf(base)))
+    }
+
+    /** The server's own description, or nothing when it does not answer or the answer cannot be read. */
+    private suspend fun publicInfo(server: String): PublicInfo? = try {
+        client.get(publicInfoUrl(server)).body<PublicInfo>()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     override suspend fun requestLinkCode(): LinkCode = error("${kind.label} signs in with a username and password.")
@@ -279,8 +294,8 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
     }
 
     /** The line that names this app and device. Jellyfin also carries the token in it. */
-    private fun identity(token: String): String {
-        val scheme = if (isJellyfin) "MediaBrowser" else "Emby"
+    private fun identity(token: String, of: ServerKind = kind): String {
+        val scheme = if (of == ServerKind.JELLYFIN) "MediaBrowser" else "Emby"
         val base = "$scheme Client=\"$CLIENT_NAME\", Device=\"Android TV\", DeviceId=\"${session.deviceId}\", Version=\"$CLIENT_VERSION\""
         return if (token.isEmpty()) base else "$base, Token=\"$token\""
     }

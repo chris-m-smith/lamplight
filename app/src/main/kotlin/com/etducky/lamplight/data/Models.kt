@@ -31,6 +31,11 @@ fun formatRuntime(ticks: Long): String {
 @Serializable
 data class LoginRequest(val username: String, val pw: String)
 
+/** What a server says about itself before anyone has signed in. Only Jellyfin gives a product name. */
+@DoNotMutate
+@Serializable
+data class PublicInfo(val id: String = "", val productName: String = "")
+
 @DoNotMutate
 @Serializable
 data class AuthResult(val user: User, val accessToken: String)

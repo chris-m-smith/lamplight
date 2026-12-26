@@ -186,6 +186,24 @@ func withoutSuffix(_ text: String, _ suffix: String) -> String {
     text.hasSuffix(suffix) ? String(text.dropLast(suffix.count)) : text
 }
 
+/// Where a server describes itself without a sign-in. Emby and Jellyfin both answer at this address.
+public func publicInfoUrl(_ server: String) -> String {
+    "\(normalizeServerUrl(server, kind: .jellyfin))/System/Info/Public"
+}
+
+/// Which of Emby and Jellyfin a server is, from its own description, so that signing in works
+/// whichever of the two was picked on the sign-in screen. Jellyfin names itself. Emby gives an id
+/// and no product name. With an answer that says neither, the kind that was picked stands.
+public func serverKindOf(product: String, id: String, picked: ServerKind) -> ServerKind {
+    if product.lowercased().contains("jellyfin") {
+        return .jellyfin
+    }
+    if product.isEmpty && !id.isEmpty {
+        return .emby
+    }
+    return picked
+}
+
 /// The host part of an address, for naming a server in the profile list.
 public func hostOf(_ url: String) -> String {
     let afterScheme = url.components(separatedBy: "://").dropFirst().joined(separator: "://")

@@ -33,13 +33,20 @@ public final class EmbyServer: MediaServer {
         isJellyfin ? ["Authorization": identity(token: session.token)] : ["X-Emby-Token": session.token]
     }
 
+    /// Signs in to the server at the address, as the kind of server it turns out to be. Emby and
+    /// Jellyfin take the same username and password, so picking the other one of the two on the
+    /// sign-in screen still signs in, and the profile is saved as what the server is.
     public func login(server: String, username: String, password: String) async throws {
-        let base = normalizeServerUrl(server, kind: kind)
-        let identityHeader = isJellyfin ? "Authorization" : "X-Emby-Authorization"
+        let found = await foundKind(server)
+        let base = normalizeServerUrl(server, kind: found)
+        var identityHeader = "X-Emby-Authorization"
+        if found == .jellyfin {
+            identityHeader = "Authorization"
+        }
         let request = HTTPRequest(
             method: "POST",
             url: "\(base)/Users/AuthenticateByName",
-            headers: [identityHeader: identity(token: ""), "Content-Type": "application/json"],
+            headers: [identityHeader: identity(token: "", of: found), "Content-Type": "application/json"],
             body: jsonData(["Username": username, "Pw": password])
         )
         let result = try await http.send(request).json
@@ -47,7 +54,15 @@ public final class EmbyServer: MediaServer {
             throw Failure("The server's answer to the sign-in could not be read.")
         }
         let name = result["User"]["Name"].string ?? username
-        session.signIn(Profile(userId: userId, name: name, token: token, serverUrl: base, kind: kind, serverName: hostOf(base)))
+        session.signIn(Profile(userId: userId, name: name, token: token, serverUrl: base, kind: found, serverName: hostOf(base)))
+    }
+
+    /// The kind of server at an address, by its own description. With no answer, the kind that was picked.
+    func foundKind(_ server: String) async -> ServerKind {
+        guard let info = try? await http.send(HTTPRequest(url: publicInfoUrl(server))).json else {
+            return kind
+        }
+        return serverKindOf(product: info["ProductName"].string ?? "", id: info["Id"].text ?? "", picked: kind)
     }
 
     public func requestLinkCode() async throws -> LinkCode {
@@ -212,8 +227,8 @@ public final class EmbyServer: MediaServer {
     }
 
     /// The line that names this app and device. Jellyfin also carries the token in it.
-    func identity(token: String) -> String {
-        let scheme = isJellyfin ? "MediaBrowser" : "Emby"
+    func identity(token: String, of found: ServerKind? = nil) -> String {
+        let scheme = (found ?? kind) == .jellyfin ? "MediaBrowser" : "Emby"
         let base = "\(scheme) Client=\"\(clientName)\", Device=\"\(deviceName)\", DeviceId=\"\(session.deviceId)\", Version=\"\(clientVersion)\""
         return token.isEmpty ? base : "\(base), Token=\"\(token)\""
     }

@@ -64,6 +64,54 @@ final class EmbyServerTests: XCTestCase {
         XCTAssertEqual(session.kind, .jellyfin)
     }
 
+    func testPickingEmbyForAJellyfinServerStillSignsIn() async throws {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.answers = [
+            ("System/Info/Public", "{\"ProductName\": \"Jellyfin Server\", \"Id\": \"s1\"}"),
+            ("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\", \"Name\": \"Ada\"}}")
+        ]
+        try await EmbyServer(session: session, kind: .emby, http: http).login(server: "j.example/emby", username: "ada", password: "pw")
+        XCTAssertEqual(http.requests.count, 2)
+        XCTAssertEqual(http.requests[0].method, "GET")
+        XCTAssertEqual(http.requests[0].url, "https://j.example/System/Info/Public")
+        XCTAssertEqual(http.requests[0].headers, [:])
+        XCTAssertEqual(http.last.url, "https://j.example/Users/AuthenticateByName")
+        XCTAssertEqual(http.last.headers["Authorization"]?.hasPrefix("MediaBrowser Client=\"Lamplight\""), true)
+        XCTAssertNil(http.last.headers["X-Emby-Authorization"])
+        let expected = Profile(userId: "u1", name: "Ada", token: "tok", serverUrl: "https://j.example", kind: .jellyfin, serverName: "j.example")
+        XCTAssertEqual(session.profiles, [expected])
+        XCTAssertEqual(session.kind, .jellyfin)
+    }
+
+    func testPickingJellyfinForAnEmbyServerStillSignsIn() async throws {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.answers = [
+            ("System/Info/Public", "{\"Id\": \"s1\", \"ServerName\": \"Den\"}"),
+            ("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\", \"Name\": \"Ada\"}}")
+        ]
+        try await EmbyServer(session: session, kind: .jellyfin, http: http).login(server: "e.example", username: "ada", password: "pw")
+        XCTAssertEqual(http.requests[0].url, "https://e.example/System/Info/Public")
+        XCTAssertEqual(http.last.url, "https://e.example/emby/Users/AuthenticateByName")
+        XCTAssertEqual(http.last.headers["X-Emby-Authorization"]?.hasPrefix("Emby Client=\"Lamplight\""), true)
+        XCTAssertNil(http.last.headers["Authorization"])
+        XCTAssertEqual(session.kind, .emby)
+        XCTAssertEqual(session.serverUrl, "https://e.example/emby")
+    }
+
+    func testAServerThatDoesNotDescribeItselfIsSignedInToAsPicked() async throws {
+        for picked in [ServerKind.emby, ServerKind.jellyfin] {
+            let session = Session(store: MemoryStore())
+            let http = FakeTransport()
+            http.failing = ["System/Info/Public"]
+            http.answers = [("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\"}}")]
+            try await EmbyServer(session: session, kind: picked, http: http).login(server: "a.example", username: "ada", password: "pw")
+            XCTAssertEqual(http.requests.count, 2)
+            XCTAssertEqual(session.kind, picked)
+        }
+    }
+
     func testAnAnswerWithNoTokenIsNotASignIn() async {
         let session = Session(store: MemoryStore())
         let server = EmbyServer(session: session, kind: .emby, http: FakeTransport())

@@ -106,6 +106,23 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(normalizeServerUrl("a.example/path:9", kind: .plex), "https://a.example/path:9")
     }
 
+    func testAsksAServerWhatItIsAtTheSameAddressForEmbyAndJellyfin() {
+        XCTAssertEqual(publicInfoUrl("media.example.com"), "https://media.example.com/System/Info/Public")
+        XCTAssertEqual(publicInfoUrl("media.example.com/emby/"), "https://media.example.com/System/Info/Public")
+        XCTAssertEqual(publicInfoUrl(" 10.0.0.5:8096 "), "http://10.0.0.5:8096/System/Info/Public")
+    }
+
+    func testAServerIsTheKindItSaysItIs() {
+        XCTAssertEqual(serverKindOf(product: "Jellyfin Server", id: "a", picked: .emby), .jellyfin)
+        XCTAssertEqual(serverKindOf(product: "Jellyfin Server", id: "a", picked: .jellyfin), .jellyfin)
+        XCTAssertEqual(serverKindOf(product: "JELLYFIN", id: "", picked: .emby), .jellyfin)
+        XCTAssertEqual(serverKindOf(product: "", id: "a", picked: .jellyfin), .emby)
+        XCTAssertEqual(serverKindOf(product: "", id: "a", picked: .emby), .emby)
+        XCTAssertEqual(serverKindOf(product: "", id: "", picked: .jellyfin), .jellyfin)
+        XCTAssertEqual(serverKindOf(product: "Other", id: "a", picked: .jellyfin), .jellyfin)
+        XCTAssertEqual(serverKindOf(product: "Other", id: "", picked: .emby), .emby)
+    }
+
     func testTheHostNamesAServer() {
         XCTAssertEqual(hostOf("https://media.example.com:8920/emby"), "media.example.com")
         XCTAssertEqual(hostOf("http://10.0.0.5"), "10.0.0.5")

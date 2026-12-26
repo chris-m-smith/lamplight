@@ -129,6 +129,24 @@ fun normalizeServerUrl(input: String, kind: ServerKind): String {
     return if (kind == ServerKind.EMBY) "$bare/emby" else bare
 }
 
+/** Where a server describes itself without a sign-in. Emby and Jellyfin both answer at this address. */
+fun publicInfoUrl(server: String): String = "${normalizeServerUrl(server, ServerKind.JELLYFIN)}/System/Info/Public"
+
+/**
+ * Which of Emby and Jellyfin a server is, from its own description, so that signing in works
+ * whichever of the two was picked on the sign-in screen. Jellyfin names itself. Emby gives an id
+ * and no product name. With no answer, or one that says neither, the kind that was picked stands.
+ */
+fun serverKindOf(info: PublicInfo?, picked: ServerKind): ServerKind {
+    val product = info?.productName.orEmpty()
+    val id = info?.id.orEmpty()
+    return when {
+        product.contains("jellyfin", ignoreCase = true) -> ServerKind.JELLYFIN
+        product.isEmpty() && id.isNotEmpty() -> ServerKind.EMBY
+        else -> picked
+    }
+}
+
 /** The host part of an address, for naming a server in the profile list. */
 fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':')
 

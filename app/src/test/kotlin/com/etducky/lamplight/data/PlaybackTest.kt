@@ -91,6 +91,30 @@ class PlaybackTest {
     }
 
     @Test
+    fun `asks a server what it is at the same address for Emby and Jellyfin`() {
+        assertEquals("https://media.example.com/System/Info/Public", publicInfoUrl("media.example.com"))
+        assertEquals("https://media.example.com/System/Info/Public", publicInfoUrl("media.example.com/emby/"))
+        assertEquals("http://192.168.1.10:8096/System/Info/Public", publicInfoUrl(" 192.168.1.10:8096 "))
+    }
+
+    @Test
+    fun `signs in as the kind of server that answers, whichever of the two was picked`() {
+        val jellyfin = PublicInfo(id = "abc", productName = "Jellyfin Server")
+        val emby = PublicInfo(id = "abc")
+        assertEquals(ServerKind.JELLYFIN, serverKindOf(jellyfin, ServerKind.EMBY))
+        assertEquals(ServerKind.JELLYFIN, serverKindOf(jellyfin, ServerKind.JELLYFIN))
+        assertEquals(ServerKind.JELLYFIN, serverKindOf(PublicInfo(productName = "JELLYFIN"), ServerKind.EMBY))
+        assertEquals(ServerKind.EMBY, serverKindOf(emby, ServerKind.JELLYFIN))
+        assertEquals(ServerKind.EMBY, serverKindOf(emby, ServerKind.EMBY))
+        // No answer, an empty one, or one from something else leaves the picked kind as it is.
+        assertEquals(ServerKind.JELLYFIN, serverKindOf(null, ServerKind.JELLYFIN))
+        assertEquals(ServerKind.EMBY, serverKindOf(null, ServerKind.EMBY))
+        assertEquals(ServerKind.JELLYFIN, serverKindOf(PublicInfo(), ServerKind.JELLYFIN))
+        assertEquals(ServerKind.JELLYFIN, serverKindOf(PublicInfo(id = "abc", productName = "Other"), ServerKind.JELLYFIN))
+        assertEquals(ServerKind.EMBY, serverKindOf(PublicInfo(productName = "Other"), ServerKind.EMBY))
+    }
+
+    @Test
     fun `decodes PascalCase responses`() {
         val json = """{"Items":[{"Id":"5","Name":"Pilot","Type":"Episode","SeriesName":"Show","IndexNumber":1,
             "ParentIndexNumber":2,"UserData":{"PlaybackPositionTicks":600000000,"Played":false}}],"TotalRecordCount":1}"""

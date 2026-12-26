@@ -33,7 +33,9 @@ private val FIELD = Modifier.width(480.dp)
 
 /**
  * Pick the kind of server, give its address, then sign in the way that server expects:
- * a username and password for Emby and Jellyfin, a link code for Plex.
+ * a username and password for Emby and Jellyfin, a link code for Plex. Emby and Jellyfin sign
+ * in the same way, and the app asks the server which of the two it is, so either choice works
+ * for both.
  */
 @Composable
 fun LoginScreen(onSignedIn: () -> Unit, open: (String) -> Unit) {
