@@ -6,7 +6,7 @@ The iPad version of Lamplight. It is a separate app written in Swift. It shares 
 
 The same as the Android app, by touch:
 
-- Sign-in for Emby and Jellyfin by address, username and password, and for Plex by link code. Saved profiles switch without a password.
+- One sign-in for Emby, Jellyfin and Plex. An address, username and password sign in to Emby or Jellyfin, whichever the address is. A Plex server's address, or no address, signs in to the Plex account with its email and password. A Plex link code is there as well. Saved profiles switch without a password.
 - Home with Continue watching, Next up, suggestions and Recently added. The buttons along the top can be reordered: touch and hold one, then choose Move left or Move right.
 - Browsing and search with filter chips for type, unwatched, favorites, genre, decade and sort order.
 - Title pages with version, audio and subtitle choices, Convert on server, Watched and Favorite, a Trailer button and More like this. A show opens on the season you are in.

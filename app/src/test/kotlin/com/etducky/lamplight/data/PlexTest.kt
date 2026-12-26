@@ -92,6 +92,9 @@ class PlexTest {
         assertEquals("account", servers[1].token)
         assertFalse(servers[1].owned)
         assertEquals("Chris", servers[1].accountName)
+        assertEquals(listOf("", ""), servers.map { it.id })
+        val named = plexLinkedServers(listOf(PlexResource("Den", "server", clientIdentifier = "d1")), "account", PlexUser(42))
+        assertEquals("d1", named.single().id)
     }
 
     @Test

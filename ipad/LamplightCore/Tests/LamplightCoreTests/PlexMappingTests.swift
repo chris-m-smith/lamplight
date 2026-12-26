@@ -186,7 +186,7 @@ final class PlexMappingTests: XCTestCase {
 
     func testAResourceIsReadWithItsConnections() {
         let resource = PlexResource(json: JSON.parse("""
-        {"name": "Den", "provides": "server", "owned": false, "accessToken": "tok",
+        {"name": "Den", "provides": "server", "owned": false, "accessToken": "tok", "clientIdentifier": "d1",
          "connections": [{"uri": "http://home", "local": true, "relay": false}, {"uri": "https://relay", "relay": true}]}
         """))
         XCTAssertEqual(resource.name, "Den")
@@ -196,5 +196,10 @@ final class PlexMappingTests: XCTestCase {
         XCTAssertEqual(resource.connections.map { $0.local }, [true, false])
         XCTAssertEqual(resource.connections.map { $0.relay }, [false, true])
         XCTAssertTrue(PlexResource(json: JSON.parse("{}")).owned)
+        XCTAssertEqual(resource.clientIdentifier, "d1")
+        XCTAssertEqual(PlexResource(json: JSON.parse("{}")).clientIdentifier, "")
+        let user = PlexUser(id: "5", username: "ada", title: "Ada")
+        XCTAssertEqual(plexLinkedServers([resource], accountToken: "mine", user: user).map(\.id), ["d1"])
+        XCTAssertEqual(plexLinkedServers([PlexResource(name: "Old", provides: "server")], accountToken: "mine", user: user).map(\.id), [""])
     }
 }

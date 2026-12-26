@@ -81,7 +81,7 @@ Use the port the TV shows if it is not 5555. `install -r` updates the app in pla
 
 ## First run
 
-- **With a media server:** the sign-in screen has two choices. Emby or Jellyfin takes a server address, username and password, and the app asks the server which of the two it is. Plex shows a code to enter at plex.tv/link. A username and password given for a Plex server's address are answered with a note to choose Plex.
+- **With a media server:** the sign-in screen takes a server address, a username or email, and a password, and works out which kind of server the address is. Emby and Jellyfin sign in at the address. For a Plex server's address, or with the address left empty, the email and password sign in to the Plex account and the app offers the servers that account can use. "Use a Plex link code" shows a code to enter at plex.tv/link, for Plex accounts that have no password or use two-step verification.
 - **With playlists only:** press "Live TV playlists" on the sign-in screen and add one. The app then opens straight into Live TV. See [Live TV playlists](#live-tv-playlists).
 
 An address with no port, or with port 443, is treated as https.

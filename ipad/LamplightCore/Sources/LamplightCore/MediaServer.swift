@@ -26,8 +26,11 @@ public struct LinkedServer: Equatable, Hashable {
     public let addresses: [String]
     public let accountId: String
     public let accountName: String
+    /// The id the server gives for itself, for telling which server is at an address.
+    public let id: String
 
-    public init(name: String, owned: Bool, token: String, addresses: [String], accountId: String, accountName: String) {
+    public init(name: String, owned: Bool, token: String, addresses: [String], accountId: String, accountName: String, id: String = "") {
+        self.id = id
         self.name = name
         self.owned = owned
         self.token = token
@@ -52,7 +55,13 @@ public protocol MediaServer: AnyObject {
     /// Headers the video and audio player must send with every request.
     var streamHeaders: [String: String] { get }
 
+    /// Signs in to the server at an address. Emby and Jellyfin sign in here whichever of the two the
+    /// address is. A Plex server at the address is reported with `PlexAddress`.
     func login(server: String, username: String, password: String) async throws
+
+    /// Signs an account in with its email or username and password and gives the servers it can use,
+    /// as Plex does at plex.tv. `addressGiven` only shapes the words of a refusal.
+    func accountServers(username: String, password: String, addressGiven: Bool) async throws -> [LinkedServer]
     func requestLinkCode() async throws -> LinkCode
 
     /// Checks once whether the code has been entered. Nil until it has, then the account's servers.

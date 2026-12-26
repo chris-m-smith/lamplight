@@ -22,8 +22,9 @@ import com.etducky.lamplight.data.LinkCode
 import com.etducky.lamplight.data.LinkedServer
 import com.etducky.lamplight.data.MediaServer
 import com.etducky.lamplight.BuildConfig
-import com.etducky.lamplight.data.SignInChoice
-import com.etducky.lamplight.data.signInChoiceFor
+import com.etducky.lamplight.data.PlexAddress
+import com.etducky.lamplight.data.ServerKind
+import com.etducky.lamplight.data.serversAt
 import com.etducky.lamplight.data.friendlyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -33,16 +34,16 @@ private const val LINK_POLLS = 150
 private val FIELD = Modifier.width(480.dp)
 
 /**
- * Pick how to sign in: a server address, username and password for Emby and Jellyfin, or a link
- * code for Plex. Emby and Jellyfin share one choice, and the app asks the server which of the two
- * it is.
+ * One sign-in for every kind of server. An address with a username and password signs in to
+ * Emby or Jellyfin, whichever the address is. A Plex server's address, or no address, signs in
+ * with a Plex account and offers the servers it can use. A Plex link code is there for accounts
+ * that have no password or use two-step verification.
  */
 @Composable
 fun LoginScreen(onSignedIn: () -> Unit, open: (String) -> Unit) {
     val app = app()
-    var choice by rememberSaveable { mutableStateOf(signInChoiceFor(app.session.kind)) }
-    var server by rememberSaveable { mutableStateOf("") }
-    val api = app.server(choice.kind)
+    val plex = app.server(ServerKind.PLEX)
+    var byCode by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -50,14 +51,11 @@ fun LoginScreen(onSignedIn: () -> Unit, open: (String) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("Connect to your server", style = MaterialTheme.typography.headlineMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SignInChoice.entries.forEach { option -> ToggleChip(option.label, option == choice) { choice = option } }
-        }
-        if (api.usesLinkCode) {
-            LinkSignIn(api, onSignedIn)
+        if (byCode) {
+            LinkSignIn(plex, onSignedIn)
+            PillButton(onClick = { byCode = false }) { Text("Sign in with a password") }
         } else {
-            AppTextField("Server address, for example media.example.com", server, FIELD) { server = it }
-            PasswordSignIn(api, server, onSignedIn)
+            PasswordSignIn(app.server(ServerKind.EMBY), plex, onUseCode = { byCode = true }, onSignedIn)
         }
         if (BuildConfig.IPTV) PillButton(onClick = { open(PLAYLISTS) }) { Text("Live TV playlists") }
         if (BuildConfig.KIOSK) PillButton(onClick = { open(APPS) }) { Text("Apps") }
@@ -65,22 +63,63 @@ fun LoginScreen(onSignedIn: () -> Unit, open: (String) -> Unit) {
     }
 }
 
+/** What was typed on the sign-in screen. */
+private data class Typed(val server: String, val username: String, val password: String)
+
 @Composable
-private fun PasswordSignIn(api: MediaServer, server: String, onSignedIn: () -> Unit) {
+private fun PasswordSignIn(direct: MediaServer, plex: MediaServer, onUseCode: () -> Unit, onSignedIn: () -> Unit) {
     val scope = rememberCoroutineScope()
+    var server by rememberSaveable { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
-    AppTextField("Username", username, FIELD) { username = it }
-    AppTextField("Password", password, FIELD, hidden = true) { password = it }
-    PillButton(primary = true, onClick = {
-        status = "Signing in…"
+    var offered by remember { mutableStateOf<List<LinkedServer>?>(null) }
+    val start: (String, suspend () -> List<LinkedServer>?) -> Unit = { doing, work ->
+        status = doing
         scope.launchSafely(onError = { status = it }) {
-            api.login(server, username, password)
-            onSignedIn()
+            offered = work()
+            if (offered == null) onSignedIn() else status = ""
         }
-    }) { Text("Sign in") }
+    }
+    Text("Emby, Jellyfin and Plex sign in here. Leave the address empty to sign in with a Plex account.", color = Mist)
+    AppTextField("Server address, for example media.example.com", server, FIELD) { server = it }
+    AppTextField("Username or email", username, FIELD) { username = it }
+    AppTextField("Password", password, FIELD, hidden = true) { password = it }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton(primary = true, onClick = {
+            start("Signing in…") { signIn(direct, plex, Typed(server, username, password)) }
+        }) { Text("Sign in") }
+        PillButton(onClick = onUseCode) { Text("Use a Plex link code") }
+    }
+    offered?.let { found ->
+        ServerChoices(found) { chosen ->
+            start("Connecting to ${chosen.name}…") {
+                plex.signInTo(chosen)
+                null
+            }
+        }
+    }
     Text(status, color = Mist)
+}
+
+/**
+ * Signs in with what was typed, to whatever kind of server it is for. Gives nothing when that
+ * signed in, and the servers to choose from when a Plex account can use more than one.
+ */
+private suspend fun signIn(direct: MediaServer, plex: MediaServer, typed: Typed): List<LinkedServer>? {
+    val machineId = if (typed.server.isBlank()) "" else plexAddressOf(direct, typed) ?: return null
+    val servers = serversAt(plex.accountServers(typed.username, typed.password, typed.server.isNotBlank()), machineId)
+    val only = servers.singleOrNull() ?: return servers
+    plex.signInTo(only)
+    return null
+}
+
+/** Signs in at the address. Gives nothing when that worked, and the Plex server's id when the address is a Plex server. */
+private suspend fun plexAddressOf(direct: MediaServer, typed: Typed): String? = try {
+    direct.login(typed.server, typed.username, typed.password)
+    null
+} catch (found: PlexAddress) {
+    found.machineId
 }
 
 /**

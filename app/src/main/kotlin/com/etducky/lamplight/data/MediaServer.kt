@@ -41,6 +41,8 @@ data class LinkedServer(
     val addresses: List<String>,
     val accountId: String,
     val accountName: String,
+    /** The id the server gives for itself, for telling which server is at an address. */
+    val id: String = "",
 )
 
 /**
@@ -61,7 +63,17 @@ interface MediaServer {
     /** Headers the video and audio player must send with every request. */
     val streamHeaders: Map<String, String>
 
+    /**
+     * Signs in to the server at an address. Emby and Jellyfin sign in here whichever of the two the
+     * address is. A Plex server at the address is reported with [PlexAddress].
+     */
     suspend fun login(server: String, username: String, password: String)
+
+    /**
+     * Signs an account in with its email or username and password and gives the servers it can
+     * use, as Plex does at plex.tv. [addressGiven] only shapes the words of a refusal.
+     */
+    suspend fun accountServers(username: String, password: String, addressGiven: Boolean): List<LinkedServer>
 
     suspend fun requestLinkCode(): LinkCode
 

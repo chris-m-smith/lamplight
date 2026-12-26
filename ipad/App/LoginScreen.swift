@@ -5,11 +5,13 @@ private let linkPollSeconds = 2.0
 private let linkPolls = 150
 private let fieldWidth: CGFloat = 480
 
-/// Pick how to sign in: a server address, username and password for Emby and Jellyfin, or a link
-/// code for Plex. Emby and Jellyfin share one choice, and the app asks the server which of the two it is.
+/// One sign-in for every kind of server. An address with a username and password signs in to Emby
+/// or Jellyfin, whichever the address is. A Plex server's address, or no address, signs in with a
+/// Plex account and offers the servers it can use. A Plex link code is there for accounts that have
+/// no password or use two-step verification.
 struct LoginScreen: View {
     @Environment(AppModel.self) private var model
-    @State private var choice = SignInChoice.password
+    @State private var byCode = false
 
     var body: some View {
         ScrollView {
@@ -17,15 +19,12 @@ struct LoginScreen: View {
                 Text("Connect to your server")
                     .font(Lettering.title(36))
                     .foregroundStyle(Palette.paper)
-                HStack(spacing: 10) {
-                    ForEach(SignInChoice.allCases, id: \.self) { option in
-                        ToggleChip(label: option.label, selected: option == choice) { choice = option }
-                    }
-                }
-                if model.server(choice.kind).usesLinkCode {
-                    LinkSignIn(api: model.server(choice.kind))
+                if byCode {
+                    LinkSignIn(api: model.server(.plex))
+                    Button("Sign in with a password") { byCode = false }
+                        .buttonStyle(PillButtonStyle())
                 } else {
-                    PasswordSignIn(api: model.server(choice.kind))
+                    PasswordSignIn(direct: model.server(.emby), plex: model.server(.plex)) { byCode = true }
                 }
                 if model.features.playlists {
                     Button("Live TV playlists") { model.open(.playlists) }
@@ -35,7 +34,6 @@ struct LoginScreen: View {
             .padding(Layout.edge)
             .frame(maxWidth: .infinity)
         }
-        .onAppear { choice = signInChoice(for: model.session.kind) }
     }
 }
 
@@ -63,30 +61,55 @@ struct AppTextField: View {
 }
 
 private struct PasswordSignIn: View {
-    let api: MediaServer
+    let direct: MediaServer
+    let plex: MediaServer
+    let onUseCode: () -> Void
     @Environment(AppModel.self) private var model
     @State private var server = ""
     @State private var username = ""
     @State private var password = ""
     @State private var status = ""
+    @State private var offered: [LinkedServer]?
 
     var body: some View {
         VStack(spacing: 16) {
+            StatusLine(text: "Emby, Jellyfin and Plex sign in here. Leave the address empty to sign in with a Plex account.")
             AppTextField(label: "Server address, for example media.example.com", text: $server)
                 .keyboardType(.URL)
-            AppTextField(label: "Username", text: $username)
+            AppTextField(label: "Username or email", text: $username)
             AppTextField(label: "Password", text: $password, hidden: true)
-            Button("Sign in", action: signIn)
-                .buttonStyle(PillButtonStyle(primary: true))
+            HStack(spacing: 10) {
+                Button("Sign in", action: start)
+                    .buttonStyle(PillButtonStyle(primary: true))
+                Button("Use a Plex link code", action: onUseCode)
+                    .buttonStyle(PillButtonStyle())
+            }
+            if let offered {
+                ServerChoices(servers: offered, onChoose: choose)
+            }
             StatusLine(text: status)
         }
         .frame(maxWidth: fieldWidth)
     }
 
-    private func signIn() {
+    private func start() {
         status = "Signing in…"
+        offered = nil
         perform(onError: { status = $0 }) {
-            try await api.login(server: server, username: username, password: password)
+            let found = try await signInAnywhere(direct: direct, plex: plex, server: server, username: username, password: password)
+            guard let found else {
+                model.restart()
+                return
+            }
+            offered = found
+            status = ""
+        }
+    }
+
+    private func choose(_ chosen: LinkedServer) {
+        status = "Connecting to \(chosen.name)…"
+        perform(onError: { status = $0 }) {
+            try await plex.signIn(to: chosen)
             model.restart()
         }
     }

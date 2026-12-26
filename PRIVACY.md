@@ -25,7 +25,7 @@ Removing a profile, disconnecting the requests server, or uninstalling the app d
 Lamplight connects to services you set up, and to YouTube when you choose to play a trailer that is hosted there:
 
 - The media servers you add (Emby, Jellyfin or Plex). The app sends your sign-in, your browsing and your playback progress to that server, as any client for it does. The server's owner decides how that is handled.
-- plex.tv, only when you link a Plex account, to complete the sign-in and list the servers you can reach.
+- plex.tv, only when you sign in to a Plex account, to complete the sign-in and list the servers you can reach. With a link code, no password passes through the app. With an email and password, the app sends them to plex.tv once and does not keep them.
 - A requests server (Seerr, Overseerr or Jellyseerr), only if you connect one. Posters shown from it load from the picture addresses that server supplies.
 - The playlist and guide addresses you add, and the channel addresses inside those playlists, in versions of the app that have playlists. Lamplight supplies no playlists or channels. Whoever runs those addresses sees the requests, as with any player. In the version called Lamplight With IPTV, a playlist added with no guide address has a guide looked up for it at epgshare01.online, a site that is not run by ET Ducky. That site sees the request for its list of guides and for the guide files of the countries the playlist's channels are from. Entering a guide address of your own turns the lookup off for that playlist.
 

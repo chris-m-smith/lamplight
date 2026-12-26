@@ -38,7 +38,34 @@ public final class PlexServer: MediaServer {
     }
 
     public func login(server: String, username: String, password: String) async throws {
-        throw Failure("Plex signs in with a link code.")
+        throw Failure("Plex signs in with a Plex account or a link code.")
+    }
+
+    /// The password goes to plex.tv in the body of the request and is not kept.
+    public func accountServers(username: String, password: String, addressGiven: Bool) async throws -> [LinkedServer] {
+        var request = plexTvRequest("/users/signin", method: "POST", token: nil)
+        request.headers["Content-Type"] = "application/x-www-form-urlencoded"
+        request.body = formBody([("login", username), ("password", password), ("rememberMe", "true")])
+        let account: JSON
+        do {
+            account = try await http.send(request).json
+        } catch let refused as HTTPStatusError {
+            let said = String(decoding: refused.body, as: UTF8.self)
+            throw Failure(plexSignInProblem(status: refused.status, body: said, addressGiven: addressGiven))
+        }
+        guard let accountToken = account["authToken"].string, !accountToken.isEmpty else {
+            throw Failure("Plex's answer to the sign-in could not be read.")
+        }
+        return try await servers(accountToken: accountToken, account: account)
+    }
+
+    /// The servers a signed-in account can use.
+    private func servers(accountToken: String, account: JSON) async throws -> [LinkedServer] {
+        var list = plexTvRequest("/resources", token: accountToken)
+        list.query = ["includeHttps": "1", "includeRelay": "1"]
+        let resources = try await http.send(list).json.array.map { PlexResource(json: $0) }
+        let user = PlexUser(id: account["id"].text ?? "", username: account["username"].string, title: account["title"].string)
+        return plexLinkedServers(resources, accountToken: accountToken, user: user)
     }
 
     public func requestLinkCode() async throws -> LinkCode {
@@ -51,11 +78,7 @@ public final class PlexServer: MediaServer {
         check.query["code"] = link.code
         guard let accountToken = try await http.send(check).json["authToken"].string, !accountToken.isEmpty else { return nil }
         let account = try await http.send(plexTvRequest("/user", token: accountToken)).json
-        var list = plexTvRequest("/resources", token: accountToken)
-        list.query = ["includeHttps": "1", "includeRelay": "1"]
-        let resources = try await http.send(list).json.array.map { PlexResource(json: $0) }
-        let user = PlexUser(id: account["id"].text ?? "", username: account["username"].string, title: account["title"].string)
-        return plexLinkedServers(resources, accountToken: accountToken, user: user)
+        return try await servers(accountToken: accountToken, account: account)
     }
 
     /// Uses the first of the server's addresses that answers, so the same sign-in works at home and away.

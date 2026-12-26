@@ -158,6 +158,7 @@ fun plexLinkedServers(resources: List<PlexResource>, accountToken: String, user:
             addresses = server.connections.sortedBy(::connectionRank).map { it.uri },
             accountId = user.id.toString(),
             accountName = user.title ?: user.username ?: "Plex",
+            id = server.clientIdentifier,
         )
     }
 

@@ -150,26 +150,40 @@ fun serverKindOf(info: PublicInfo?, picked: ServerKind): ServerKind {
 /** Whether a server's description says nothing about which kind it is, as when it did not answer. */
 fun saysNothing(info: PublicInfo?): Boolean = info?.productName.orEmpty().isEmpty() && info?.id.orEmpty().isEmpty()
 
-/**
- * The choices on the sign-in screen. Emby and Jellyfin share one, because they sign in the same
- * way and the app finds out which of the two the server is. Plex signs in with a link code.
- */
-@DoNotMutate
-enum class SignInChoice(val label: String, val kind: ServerKind) {
-    PASSWORD("Emby or Jellyfin", ServerKind.EMBY),
-    LINK("Plex", ServerKind.PLEX),
-}
-
-/** The sign-in choice that goes with a kind of server, for starting on the one last used. */
-fun signInChoiceFor(kind: ServerKind): SignInChoice = if (kind == ServerKind.PLEX) SignInChoice.LINK else SignInChoice.PASSWORD
-
 /** Where a Plex server says who it is without a sign-in. */
 fun plexIdentityUrl(server: String): String = "${normalizeServerUrl(server, ServerKind.PLEX)}/identity"
 
-/** Whether an answer from that address is a Plex server's. */
-fun isPlexIdentity(answer: String): Boolean = "machineIdentifier" in answer
+private val MACHINE_ID = Regex("machineIdentifier=\"([^\"]+)\"")
 
-const val PLEX_ADDRESS_NOTE = "This address is a Plex server. Choose Plex and sign in with a link code."
+/** The id a Plex server gives for itself in its answer at that address, or nothing when the answer is not a Plex server's. */
+fun plexMachineId(answer: String): String? = MACHINE_ID.find(answer)?.groupValues?.get(1)
+
+/**
+ * An address given with a username and password turned out to be a Plex server. Plex accounts
+ * sign in at plex.tv, so the sign-in goes there next and comes back to the server with this id.
+ */
+class PlexAddress(val machineId: String) : Exception("This address is a Plex server. It signs in with a Plex account.")
+
+/**
+ * The servers to offer after a Plex account has signed in. An address was given when [machineId]
+ * is set, and the server at it is the only one offered when the account can use it. Otherwise
+ * every server of the account is offered.
+ */
+fun serversAt(servers: List<LinkedServer>, machineId: String): List<LinkedServer> {
+    val there = servers.filter { machineId.isNotEmpty() && it.id == machineId }
+    return there.ifEmpty { servers }
+}
+
+private const val TWO_STEP_CODE = "1029"
+private const val REFUSED = 401
+
+/** Why plex.tv did not sign an account in, in words that say what to do next. */
+fun plexSignInProblem(status: Int, body: String, addressGiven: Boolean): String = when {
+    status != REFUSED -> "Plex answered with error $status."
+    TWO_STEP_CODE in body -> "This Plex account uses two-step verification. Use a Plex link code to sign in."
+    addressGiven -> "Plex did not accept that sign-in. Check the email and password, or use a Plex link code."
+    else -> "Plex did not accept that sign-in. For Emby or Jellyfin, give the server address as well."
+}
 
 /** The host part of an address, for naming a server in the profile list. */
 fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':')

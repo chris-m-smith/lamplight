@@ -166,7 +166,8 @@ func plexLinkedServers(_ resources: [PlexResource], accountToken: String, user: 
                 token: server.accessToken ?? accountToken,
                 addresses: rankedAddresses(server.connections),
                 accountId: user.id,
-                accountName: user.title ?? user.username ?? "Plex"
+                accountName: user.title ?? user.username ?? "Plex",
+                id: server.clientIdentifier
             )
         }
 }

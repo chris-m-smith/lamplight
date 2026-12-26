@@ -107,7 +107,7 @@ data class PlexPin(val id: Long = 0, val code: String = "", val authToken: Strin
 
 @DoNotMutate
 @Serializable
-data class PlexUser(val id: Long = 0, val username: String? = null, val title: String? = null)
+data class PlexUser(val id: Long = 0, val username: String? = null, val title: String? = null, val authToken: String? = null)
 
 @DoNotMutate
 @Serializable
@@ -117,6 +117,7 @@ data class PlexResource(
     val owned: Boolean = true,
     val accessToken: String? = null,
     val connections: List<PlexConnection> = emptyList(),
+    val clientIdentifier: String = "",
 )
 
 @DoNotMutate

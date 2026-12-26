@@ -7,7 +7,12 @@ import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.plugins.ResponseException
+import io.ktor.client.request.forms.FormDataContent
 import io.ktor.client.request.get
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
+import io.ktor.http.Parameters
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -48,7 +53,25 @@ class PlexServer(private val session: Session) : MediaServer {
     override val streamHeaders: Map<String, String> get() = identity() + ("X-Plex-Token" to session.token)
 
     override suspend fun login(server: String, username: String, password: String): Unit =
-        error("Plex signs in with a link code.")
+        error("Plex signs in with a Plex account or a link code.")
+
+    /** The password goes to plex.tv in the body of the request and is not kept. */
+    override suspend fun accountServers(username: String, password: String, addressGiven: Boolean): List<LinkedServer> {
+        val user: PlexUser = try {
+            client.post {
+                plexTv("/users/signin", token = null)
+                setBody(FormDataContent(Parameters.build {
+                    append("login", username)
+                    append("password", password)
+                    append("rememberMe", "true")
+                }))
+            }.body()
+        } catch (e: ResponseException) {
+            error(plexSignInProblem(e.response.status.value, e.response.bodyAsText(), addressGiven))
+        }
+        val accountToken = user.authToken ?: error("Plex's answer to the sign-in could not be read.")
+        return servers(accountToken, user)
+    }
 
     override suspend fun requestLinkCode(): LinkCode {
         val pin: PlexPin = client.post { plexTv("/pins", token = null) }.body()
@@ -62,6 +85,11 @@ class PlexServer(private val session: Session) : MediaServer {
         }.body()
         val accountToken = pin.authToken ?: return null
         val user: PlexUser = client.get { plexTv("/user", accountToken) }.body()
+        return servers(accountToken, user)
+    }
+
+    /** The servers a signed-in account can use. */
+    private suspend fun servers(accountToken: String, user: PlexUser): List<LinkedServer> {
         val resources: List<PlexResource> = client.get {
             plexTv("/resources", accountToken)
             parameter("includeHttps", 1)

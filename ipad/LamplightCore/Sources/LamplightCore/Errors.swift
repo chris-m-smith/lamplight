@@ -3,7 +3,7 @@ import Foundation
 import FoundationNetworking
 #endif
 
-private let unauthorized = 401
+let unauthorized = 401
 
 /// Turns a failure into a sentence that says what happened and what to check.
 public func friendlyMessage(_ error: Error) -> String {
@@ -11,6 +11,9 @@ public func friendlyMessage(_ error: Error) -> String {
         return refused.status == unauthorized
             ? "The server did not accept that sign-in. Check the username and password."
             : "The server answered with error \(refused.status)."
+    }
+    if error is PlexAddress {
+        return "This address is a Plex server. It signs in with a Plex account."
     }
     if let failure = error as? Failure {
         return failure.message

@@ -98,22 +98,41 @@ class PlaybackTest {
     }
 
     @Test
-    fun `offers one sign-in choice for Emby and Jellyfin and one for Plex`() {
-        assertEquals(listOf("Emby or Jellyfin", "Plex"), SignInChoice.entries.map { it.label })
-        assertEquals(listOf(ServerKind.EMBY, ServerKind.PLEX), SignInChoice.entries.map { it.kind })
-        assertEquals(SignInChoice.PASSWORD, signInChoiceFor(ServerKind.EMBY))
-        assertEquals(SignInChoice.PASSWORD, signInChoiceFor(ServerKind.JELLYFIN))
-        assertEquals(SignInChoice.LINK, signInChoiceFor(ServerKind.PLEX))
-    }
-
-    @Test
     fun `knows a Plex server by its own answer`() {
         assertEquals("http://10.0.0.5:32400/identity", plexIdentityUrl("10.0.0.5:32400/"))
         assertEquals("https://media.example.com/identity", plexIdentityUrl("media.example.com/emby"))
-        assertEquals(true, isPlexIdentity("<MediaContainer size=\"0\" machineIdentifier=\"abc\" version=\"1.40\"/>"))
-        assertEquals(false, isPlexIdentity("<html>Not found</html>"))
-        assertEquals(false, isPlexIdentity(""))
-        assertEquals("This address is a Plex server. Choose Plex and sign in with a link code.", PLEX_ADDRESS_NOTE)
+        assertEquals("abc-1", plexMachineId("<MediaContainer size=\"0\" machineIdentifier=\"abc-1\" version=\"1.40\"/>"))
+        assertEquals(null, plexMachineId("<MediaContainer machineIdentifier=\"\"/>"))
+        assertEquals(null, plexMachineId("<html>Not found</html>"))
+        assertEquals(null, plexMachineId(""))
+        val found = PlexAddress("abc-1")
+        assertEquals("abc-1", found.machineId)
+        assertEquals("This address is a Plex server. It signs in with a Plex account.", found.message)
+    }
+
+    @Test
+    fun `offers the server at the address when the account can use it, and every server otherwise`() {
+        fun server(name: String, id: String) = LinkedServer(name, true, "t", listOf("a"), "1", "Ada", id)
+        val den = server("Den", "d1")
+        val loft = server("Loft", "l1")
+        val unnamed = server("Old", "")
+        assertEquals(listOf(loft), serversAt(listOf(den, loft, unnamed), "l1"))
+        assertEquals(listOf(den, loft, unnamed), serversAt(listOf(den, loft, unnamed), ""))
+        assertEquals(listOf(den, loft), serversAt(listOf(den, loft), "zz"))
+        assertEquals(emptyList<LinkedServer>(), serversAt(emptyList(), "d1"))
+        assertEquals("", LinkedServer("Den", true, "t", listOf("a"), "1", "Ada").id)
+    }
+
+    @Test
+    fun `says why Plex did not sign an account in`() {
+        val twoStep = "{\"errors\":[{\"code\":1029,\"message\":\"Please enter the verification code\",\"status\":401}]}"
+        val wrong = "{\"errors\":[{\"code\":1001,\"message\":\"User could not be authenticated\",\"status\":401}]}"
+        assertEquals("This Plex account uses two-step verification. Use a Plex link code to sign in.", plexSignInProblem(401, twoStep, true))
+        assertEquals("This Plex account uses two-step verification. Use a Plex link code to sign in.", plexSignInProblem(401, twoStep, false))
+        assertEquals("Plex did not accept that sign-in. Check the email and password, or use a Plex link code.", plexSignInProblem(401, wrong, true))
+        assertEquals("Plex did not accept that sign-in. For Emby or Jellyfin, give the server address as well.", plexSignInProblem(401, wrong, false))
+        assertEquals("Plex answered with error 429.", plexSignInProblem(429, twoStep, true))
+        assertEquals("Plex answered with error 400.", plexSignInProblem(400, "", false))
     }
 
     @Test

@@ -38,9 +38,9 @@ public final class EmbyServer: MediaServer {
     /// sign-in screen still signs in, and the profile is saved as what the server is.
     public func login(server: String, username: String, password: String) async throws {
         let said = await described(server)
-        // A username and password given for a Plex server are answered with where to go, not with a bare error.
-        if saysNothing(product: said.product, id: said.id), await answersAsPlex(server) {
-            throw Failure(plexAddressNote)
+        // A Plex server at the address is reported, so the sign-in can go on at plex.tv.
+        if saysNothing(product: said.product, id: said.id), let machineId = await plexAt(server) {
+            throw PlexAddress(machineId: machineId)
         }
         let found = serverKindOf(product: said.product, id: said.id, picked: kind)
         let base = normalizeServerUrl(server, kind: found)
@@ -70,12 +70,16 @@ public final class EmbyServer: MediaServer {
         return (info["ProductName"].string ?? "", info["Id"].text ?? "")
     }
 
-    /// Whether the address is a Plex server's. A failure to ask means it is not known to be one.
-    func answersAsPlex(_ server: String) async -> Bool {
+    /// The id of the Plex server at the address. Nothing when it is not one, or could not be asked.
+    func plexAt(_ server: String) async -> String? {
         guard let answer = try? await http.send(HTTPRequest(url: plexIdentityUrl(server))) else {
-            return false
+            return nil
         }
-        return isPlexIdentity(String(decoding: answer.body, as: UTF8.self))
+        return plexMachineId(String(decoding: answer.body, as: UTF8.self))
+    }
+
+    public func accountServers(username: String, password: String, addressGiven: Bool) async throws -> [LinkedServer] {
+        throw Failure("\(kind.label) signs in at its own address.")
     }
 
     public func requestLinkCode() async throws -> LinkCode {

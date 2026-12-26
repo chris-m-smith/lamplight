@@ -86,8 +86,8 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
      */
     override suspend fun login(server: String, username: String, password: String) {
         val info = publicInfo(server)
-        // A username and password given for a Plex server are answered with where to go, not with a bare error.
-        check(!saysNothing(info) || !answersAsPlex(server)) { PLEX_ADDRESS_NOTE }
+        // A Plex server at the address is reported, so the sign-in can go on at plex.tv.
+        if (saysNothing(info)) plexAt(server)?.let { throw PlexAddress(it) }
         val found = serverKindOf(info, kind)
         val base = normalizeServerUrl(server, found)
         val result: AuthResult = client.post {
@@ -106,6 +106,9 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
     } catch (_: Exception) {
         null
     }
+
+    override suspend fun accountServers(username: String, password: String, addressGiven: Boolean): List<LinkedServer> =
+        error("${kind.label} signs in at its own address.")
 
     override suspend fun requestLinkCode(): LinkCode = error("${kind.label} signs in with a username and password.")
 
@@ -298,13 +301,13 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
     }
 
     /** The line that names this app and device. Jellyfin also carries the token in it. */
-    /** Whether the address is a Plex server's. A failure to ask means it is not known to be one. */
-    private suspend fun answersAsPlex(server: String): Boolean = try {
-        isPlexIdentity(client.get(plexIdentityUrl(server)).bodyAsText())
+    /** The id of the Plex server at the address. Nothing when it is not one, or could not be asked. */
+    private suspend fun plexAt(server: String): String? = try {
+        plexMachineId(client.get(plexIdentityUrl(server)).bodyAsText())
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        false
+        null
     }
 
     private fun identity(token: String, of: ServerKind = kind): String {

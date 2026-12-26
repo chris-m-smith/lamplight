@@ -7,12 +7,13 @@ final class FakeTransport: HTTPTransport {
     var answers: [(String, String)] = []
     var failing: [String] = []
     var failureBody = ""
+    var failureStatus = 500
     var headers: [(String, [String: String])] = []
 
     func send(_ request: HTTPRequest) async throws -> HTTPResponse {
         requests.append(request)
         if failing.contains(where: { request.address.contains($0) }) {
-            throw HTTPStatusError(status: 500, body: Data(failureBody.utf8))
+            throw HTTPStatusError(status: failureStatus, body: Data(failureBody.utf8))
         }
         let text = answers.first { request.address.contains($0.0) }?.1 ?? "{}"
         let sent = headers.first { request.address.contains($0.0) }?.1 ?? [:]
@@ -116,7 +117,7 @@ final class EmbyServerTests: XCTestCase {
         }
     }
 
-    func testAPasswordForAPlexServerIsAnsweredWithWhereToGo() async {
+    func testAPlexServerAtTheAddressIsReportedWithItsId() async {
         for publicAnswer in ["{}", "not json"] {
             let session = Session(store: MemoryStore())
             let http = FakeTransport()
@@ -129,11 +130,23 @@ final class EmbyServerTests: XCTestCase {
                 try await EmbyServer(session: session, kind: .emby, http: http).login(server: "10.0.0.5:32400", username: "ada", password: "pw")
                 XCTFail("expected a failure")
             } catch {
-                XCTAssertEqual(friendlyMessage(error), "This address is a Plex server. Choose Plex and sign in with a link code.")
+                XCTAssertEqual(error as? PlexAddress, PlexAddress(machineId: "abc"))
+                XCTAssertEqual(friendlyMessage(error), "This address is a Plex server. It signs in with a Plex account.")
             }
             XCTAssertEqual(http.last.url, "http://10.0.0.5:32400/identity")
             XCTAssertFalse(session.isLoggedIn)
         }
+    }
+
+    func testAccountsAreNotSignedInAtEmby() async {
+        let (server, http, _) = signedIn(.emby)
+        do {
+            _ = try await server.accountServers(username: "ada", password: "pw", addressGiven: true)
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(friendlyMessage(error), "Emby signs in at its own address.")
+        }
+        XCTAssertEqual(http.requests.count, 0)
     }
 
     func testAnAddressThatFailsToSayItIsPlexIsSignedInToAsPicked() async throws {
@@ -367,6 +380,186 @@ final class PlexServerTests: XCTestCase {
         http.answers = [("/pins/77", "{\"authToken\": \"\"}")]
         let stillWaiting = try await server.completeLink(link)
         XCTAssertNil(stillWaiting)
+    }
+
+    private let account = "{\"authToken\": \"acct\", \"id\": 5, \"title\": \"Ada\"}"
+    private let twoServers = """
+    [{"name": "Den", "provides": "server", "clientIdentifier": "d1", "connections": [{"uri": "http://home", "local": true}]},
+     {"name": "Loft", "provides": "server", "clientIdentifier": "l1", "connections": [{"uri": "http://loft", "local": true}]}]
+    """
+
+    func testAnAccountSignsInAtPlexWithItsPasswordInTheBody() async throws {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.answers = [("/users/signin", account), ("/resources", twoServers)]
+        let servers = try await PlexServer(session: session, http: http).accountServers(username: "ada@example.com", password: "p&w d", addressGiven: true)
+        let den = LinkedServer(name: "Den", owned: true, token: "acct", addresses: ["http://home"], accountId: "5", accountName: "Ada", id: "d1")
+        let loft = LinkedServer(name: "Loft", owned: true, token: "acct", addresses: ["http://loft"], accountId: "5", accountName: "Ada", id: "l1")
+        XCTAssertEqual(servers, [den, loft])
+        XCTAssertEqual(http.requests.count, 2)
+        let sent = http.requests[0]
+        XCTAssertEqual(sent.method, "POST")
+        XCTAssertEqual(sent.url, "https://plex.tv/api/v2/users/signin")
+        XCTAssertEqual(sent.query, [:])
+        XCTAssertEqual(sent.headers["Content-Type"], "application/x-www-form-urlencoded")
+        XCTAssertEqual(sent.headers["Accept"], "application/json")
+        XCTAssertEqual(sent.headers["X-Plex-Product"], "Lamplight")
+        XCTAssertNil(sent.headers["X-Plex-Token"])
+        XCTAssertEqual(String(decoding: sent.body ?? Data(), as: UTF8.self), "login=ada%40example.com&password=p%26w%20d&rememberMe=true")
+        XCTAssertEqual(http.last.url, "https://plex.tv/api/v2/resources")
+        XCTAssertEqual(http.last.query, ["includeHttps": "1", "includeRelay": "1"])
+        XCTAssertEqual(http.last.headers["X-Plex-Token"], "acct")
+        XCTAssertFalse(session.isLoggedIn)
+    }
+
+    func testARefusedAccountSaysWhatToDoNext() async {
+        let cases: [(Int, String, Bool, String)] = [
+            (401, "{\"errors\":[{\"code\":1029}]}", true, "This Plex account uses two-step verification. Use a Plex link code to sign in."),
+            (401, "{\"errors\":[{\"code\":1001}]}", true, "Plex did not accept that sign-in. Check the email and password, or use a Plex link code."),
+            (401, "", false, "Plex did not accept that sign-in. For Emby or Jellyfin, give the server address as well."),
+            (429, "", true, "Plex answered with error 429.")
+        ]
+        for (status, body, addressGiven, expected) in cases {
+            let http = FakeTransport()
+            http.failing = ["/users/signin"]
+            http.failureStatus = status
+            http.failureBody = body
+            do {
+                _ = try await PlexServer(session: Session(store: MemoryStore()), http: http).accountServers(username: "a", password: "b", addressGiven: addressGiven)
+                XCTFail("expected a failure")
+            } catch {
+                XCTAssertEqual(friendlyMessage(error), expected)
+            }
+            XCTAssertEqual(http.requests.count, 1)
+        }
+    }
+
+    func testAnAccountAnswerWithNoTokenIsNotASignIn() async {
+        for answer in ["{}", "{\"authToken\": \"\"}"] {
+            let http = FakeTransport()
+            http.answers = [("/users/signin", answer)]
+            do {
+                _ = try await PlexServer(session: Session(store: MemoryStore()), http: http).accountServers(username: "a", password: "b", addressGiven: true)
+                XCTFail("expected a failure")
+            } catch {
+                XCTAssertEqual(friendlyMessage(error), "Plex's answer to the sign-in could not be read.")
+            }
+            XCTAssertEqual(http.requests.count, 1)
+        }
+    }
+
+    func testPlexDoesNotSignInAtAnAddress() async {
+        let (server, http, _) = signedIn()
+        do {
+            try await server.login(server: "a.example", username: "ada", password: "pw")
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(friendlyMessage(error), "Plex signs in with a Plex account or a link code.")
+        }
+        XCTAssertEqual(http.requests.count, 0)
+    }
+
+    /// One sign-in for every kind of server: both clients share a session and a transport, as in the app.
+    private func typed(_ server: String, _ http: FakeTransport, _ session: Session) async throws -> [LinkedServer]? {
+        let direct = EmbyServer(session: session, kind: .emby, http: http)
+        let plex = PlexServer(session: session, http: http)
+        return try await signInAnywhere(direct: direct, plex: plex, server: server, username: "ada", password: "pw")
+    }
+
+    func testAnAddressSignsInThereWithoutAskingPlex() async throws {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.answers = [
+            ("System/Info/Public", "{\"ProductName\": \"Jellyfin Server\"}"),
+            ("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\"}}")
+        ]
+        let offered = try await typed("j.example", http, session)
+        XCTAssertNil(offered)
+        XCTAssertEqual(session.kind, .jellyfin)
+        XCTAssertEqual(http.requests.map(\.url), ["https://j.example/System/Info/Public", "https://j.example/Users/AuthenticateByName"])
+    }
+
+    func testARefusedPasswordAtAnAddressIsNotTakenToPlex() async {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.answers = [("System/Info/Public", "{\"Id\": \"s1\"}")]
+        http.failing = ["AuthenticateByName"]
+        http.failureStatus = 401
+        do {
+            _ = try await typed("e.example", http, session)
+            XCTFail("expected a failure")
+        } catch {
+            XCTAssertEqual(friendlyMessage(error), "The server did not accept that sign-in. Check the username and password.")
+        }
+        XCTAssertEqual(http.requests.count, 2)
+        XCTAssertFalse(session.isLoggedIn)
+    }
+
+    func testNoAddressSignsInToThePlexAccountAndItsOnlyServer() async throws {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.answers = [
+            ("/users/signin", account),
+            ("/resources", "[{\"name\": \"Den\", \"provides\": \"server\", \"connections\": [{\"uri\": \"http://home\"}]}]")
+        ]
+        let offered = try await typed("  ", http, session)
+        XCTAssertNil(offered)
+        XCTAssertEqual(http.requests.map(\.url), ["https://plex.tv/api/v2/users/signin", "https://plex.tv/api/v2/resources", "http://home/identity"])
+        XCTAssertEqual(session.kind, .plex)
+        XCTAssertEqual(session.serverUrl, "http://home")
+    }
+
+    func testAPlexServersAddressSignsInToThatServerOfTheAccount() async throws {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.answers = [
+            ("10.0.0.5:32400/identity", "<MediaContainer machineIdentifier=\"l1\"/>"),
+            ("/users/signin", account),
+            ("/resources", twoServers)
+        ]
+        let offered = try await typed("10.0.0.5:32400", http, session)
+        XCTAssertNil(offered)
+        XCTAssertEqual(http.requests.map(\.url), [
+            "http://10.0.0.5:32400/System/Info/Public", "http://10.0.0.5:32400/identity",
+            "https://plex.tv/api/v2/users/signin", "https://plex.tv/api/v2/resources", "http://loft/identity"
+        ])
+        XCTAssertEqual(session.profiles.map(\.serverName), ["Loft"])
+        XCTAssertEqual(session.kind, .plex)
+    }
+
+    func testSeveralServersOrNoneAreOfferedAndNothingIsSignedIn() async throws {
+        for (resources, names) in [(twoServers, ["Den", "Loft"]), ("[]", [])] {
+            let session = Session(store: MemoryStore())
+            let http = FakeTransport()
+            http.answers = [
+                ("10.0.0.5:32400/identity", "<MediaContainer machineIdentifier=\"zz\"/>"),
+                ("/users/signin", account),
+                ("/resources", resources)
+            ]
+            let offered = try await typed("10.0.0.5:32400", http, session)
+            XCTAssertEqual(offered?.map(\.name), names)
+            XCTAssertEqual(http.last.url, "https://plex.tv/api/v2/resources")
+            XCTAssertFalse(session.isLoggedIn)
+        }
+    }
+
+    func testARefusalFromPlexIsWordedByWhetherAnAddressWasGiven() async {
+        let wanted = [
+            ("", "Plex did not accept that sign-in. For Emby or Jellyfin, give the server address as well."),
+            ("10.0.0.5:32400", "Plex did not accept that sign-in. Check the email and password, or use a Plex link code.")
+        ]
+        for (server, expected) in wanted {
+            let http = FakeTransport()
+            http.answers = [("/identity", "<MediaContainer machineIdentifier=\"l1\"/>")]
+            http.failing = ["/users/signin"]
+            http.failureStatus = 401
+            do {
+                _ = try await typed(server, http, Session(store: MemoryStore()))
+                XCTFail("expected a failure")
+            } catch {
+                XCTAssertEqual(friendlyMessage(error), expected)
+            }
+        }
     }
 
     func testACompletedLinkListsTheAccountsServers() async throws {

@@ -235,6 +235,7 @@ struct PlexResource {
     var owned: Bool
     var accessToken: String?
     var connections: [PlexConnection]
+    var clientIdentifier = ""
 
     init(name: String = "", provides: String = "", owned: Bool = true, accessToken: String? = nil, connections: [PlexConnection] = []) {
         self.name = name
@@ -254,5 +255,6 @@ struct PlexResource {
                 PlexConnection(uri: $0["uri"].string ?? "", local: $0["local"].bool ?? false, relay: $0["relay"].bool ?? false)
             }
         )
+        clientIdentifier = json["clientIdentifier"].string ?? ""
     }
 }

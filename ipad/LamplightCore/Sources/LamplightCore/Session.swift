@@ -209,46 +209,82 @@ public func saysNothing(product: String, id: String) -> Bool {
     product.isEmpty && id.isEmpty
 }
 
-/// The choices on the sign-in screen. Emby and Jellyfin share one, because they sign in the same
-/// way and the app finds out which of the two the server is. Plex signs in with a link code.
-public enum SignInChoice: String, CaseIterable, Hashable {
-    case password
-    case link
-
-    public var label: String {
-        if self == .link {
-            return "Plex"
-        }
-        return "Emby or Jellyfin"
-    }
-
-    public var kind: ServerKind {
-        if self == .link {
-            return .plex
-        }
-        return .emby
-    }
-}
-
-/// The sign-in choice that goes with a kind of server, for starting on the one last used.
-public func signInChoice(for kind: ServerKind) -> SignInChoice {
-    if kind == .plex {
-        return .link
-    }
-    return .password
-}
-
 /// Where a Plex server says who it is without a sign-in.
 public func plexIdentityUrl(_ server: String) -> String {
     "\(normalizeServerUrl(server, kind: .plex))/identity"
 }
 
-/// Whether an answer from that address is a Plex server's.
-public func isPlexIdentity(_ answer: String) -> Bool {
-    answer.contains("machineIdentifier")
+/// The id a Plex server gives for itself in its answer at that address, or nothing when the answer is not a Plex server's.
+public func plexMachineId(_ answer: String) -> String? {
+    let parts = answer.components(separatedBy: "machineIdentifier=\"")
+    guard parts.count > 1, let id = parts[1].components(separatedBy: "\"").first, !id.isEmpty else {
+        return nil
+    }
+    return id
 }
 
-public let plexAddressNote = "This address is a Plex server. Choose Plex and sign in with a link code."
+/// An address given with a username and password turned out to be a Plex server. Plex accounts
+/// sign in at plex.tv, so the sign-in goes there next and comes back to the server with this id.
+public struct PlexAddress: Error, Equatable {
+    public let machineId: String
+
+    public init(machineId: String) {
+        self.machineId = machineId
+    }
+}
+
+/// The servers to offer after a Plex account has signed in. An address was given when the machine id
+/// is set, and the server at it is the only one offered when the account can use it. Otherwise every
+/// server of the account is offered.
+public func serversAt(_ servers: [LinkedServer], machineId: String) -> [LinkedServer] {
+    let there = servers.filter { !machineId.isEmpty && $0.id == machineId }
+    if there.isEmpty {
+        return servers
+    }
+    return there
+}
+
+/// Why plex.tv did not sign an account in, in words that say what to do next.
+public func plexSignInProblem(status: Int, body: String, addressGiven: Bool) -> String {
+    if status != unauthorized {
+        return "Plex answered with error \(status)."
+    }
+    if body.contains("1029") {
+        return "This Plex account uses two-step verification. Use a Plex link code to sign in."
+    }
+    if addressGiven {
+        return "Plex did not accept that sign-in. Check the email and password, or use a Plex link code."
+    }
+    return "Plex did not accept that sign-in. For Emby or Jellyfin, give the server address as well."
+}
+
+/// Name and value pairs as the body of a form, in the order given.
+public func formBody(_ fields: [(String, String)]) -> Data {
+    Data(fields.map { "\(percentEncoded($0.0))=\(percentEncoded($0.1))" }.joined(separator: "&").utf8)
+}
+
+/// Signs in with what was typed, to whatever kind of server it is for. An address signs in to Emby
+/// or Jellyfin there. A Plex server's address, or no address, signs in to the Plex account. Gives
+/// nothing when that signed in, and the servers to choose from when the account can use several or none.
+public func signInAnywhere(direct: MediaServer, plex: MediaServer, server: String, username: String, password: String) async throws -> [LinkedServer]? {
+    let addressGiven = !server.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    var machineId = ""
+    if addressGiven {
+        do {
+            try await direct.login(server: server, username: username, password: password)
+            return nil
+        } catch let found as PlexAddress {
+            machineId = found.machineId
+        }
+    }
+    let account = try await plex.accountServers(username: username, password: password, addressGiven: addressGiven)
+    let servers = serversAt(account, machineId: machineId)
+    guard servers.count == 1 else {
+        return servers
+    }
+    try await plex.signIn(to: servers[0])
+    return nil
+}
 
 /// The host part of an address, for naming a server in the profile list.
 public func hostOf(_ url: String) -> String {

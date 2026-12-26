@@ -112,21 +112,42 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(publicInfoUrl(" 10.0.0.5:8096 "), "http://10.0.0.5:8096/System/Info/Public")
     }
 
-    func testOffersOneSignInChoiceForEmbyAndJellyfinAndOneForPlex() {
-        XCTAssertEqual(SignInChoice.allCases.map(\.label), ["Emby or Jellyfin", "Plex"])
-        XCTAssertEqual(SignInChoice.allCases.map(\.kind), [.emby, .plex])
-        XCTAssertEqual(signInChoice(for: .emby), .password)
-        XCTAssertEqual(signInChoice(for: .jellyfin), .password)
-        XCTAssertEqual(signInChoice(for: .plex), .link)
-    }
-
     func testKnowsAPlexServerByItsOwnAnswer() {
         XCTAssertEqual(plexIdentityUrl("10.0.0.5:32400/"), "http://10.0.0.5:32400/identity")
         XCTAssertEqual(plexIdentityUrl("media.example.com/emby"), "https://media.example.com/identity")
-        XCTAssertTrue(isPlexIdentity("<MediaContainer size=\"0\" machineIdentifier=\"abc\"/>"))
-        XCTAssertFalse(isPlexIdentity("<html>Not found</html>"))
-        XCTAssertFalse(isPlexIdentity(""))
-        XCTAssertEqual(plexAddressNote, "This address is a Plex server. Choose Plex and sign in with a link code.")
+        XCTAssertEqual(plexMachineId("<MediaContainer size=\"0\" machineIdentifier=\"abc-1\" version=\"1.40\"/>"), "abc-1")
+        XCTAssertNil(plexMachineId("<MediaContainer machineIdentifier=\"\"/>"))
+        XCTAssertNil(plexMachineId("<html>Not found</html>"))
+        XCTAssertNil(plexMachineId(""))
+        XCTAssertEqual(PlexAddress(machineId: "abc-1").machineId, "abc-1")
+    }
+
+    func testOffersTheServerAtTheAddressWhenTheAccountCanUseItAndEveryServerOtherwise() {
+        func server(_ name: String, _ id: String) -> LinkedServer {
+            LinkedServer(name: name, owned: true, token: "t", addresses: ["a"], accountId: "1", accountName: "Ada", id: id)
+        }
+        let all = [server("Den", "d1"), server("Loft", "l1"), server("Old", "")]
+        XCTAssertEqual(serversAt(all, machineId: "l1").map(\.name), ["Loft"])
+        XCTAssertEqual(serversAt(all, machineId: "").map(\.name), ["Den", "Loft", "Old"])
+        XCTAssertEqual(serversAt(all, machineId: "zz").map(\.name), ["Den", "Loft", "Old"])
+        XCTAssertEqual(serversAt([], machineId: "d1"), [])
+        XCTAssertEqual(LinkedServer(name: "Den", owned: true, token: "t", addresses: [], accountId: "1", accountName: "Ada").id, "")
+    }
+
+    func testSaysWhyPlexDidNotSignAnAccountIn() {
+        let twoStep = "{\"errors\":[{\"code\":1029,\"status\":401}]}"
+        XCTAssertEqual(plexSignInProblem(status: 401, body: twoStep, addressGiven: true), "This Plex account uses two-step verification. Use a Plex link code to sign in.")
+        XCTAssertEqual(plexSignInProblem(status: 401, body: twoStep, addressGiven: false), "This Plex account uses two-step verification. Use a Plex link code to sign in.")
+        XCTAssertEqual(plexSignInProblem(status: 401, body: "", addressGiven: true), "Plex did not accept that sign-in. Check the email and password, or use a Plex link code.")
+        XCTAssertEqual(plexSignInProblem(status: 401, body: "", addressGiven: false), "Plex did not accept that sign-in. For Emby or Jellyfin, give the server address as well.")
+        XCTAssertEqual(plexSignInProblem(status: 429, body: twoStep, addressGiven: true), "Plex answered with error 429.")
+        XCTAssertEqual(plexSignInProblem(status: 400, body: "", addressGiven: false), "Plex answered with error 400.")
+    }
+
+    func testAFormBodyKeepsItsOrderAndEncodesWhatItCarries() {
+        let body = formBody([("login", "ada@example.com"), ("password", "p&w=d +"), ("rememberMe", "true")])
+        XCTAssertEqual(String(decoding: body, as: UTF8.self), "login=ada%40example.com&password=p%26w%3Dd%20%2B&rememberMe=true")
+        XCTAssertEqual(formBody([]), Data())
     }
 
     func testTellsADescriptionThatNamesNoKindFromOneThatDoes() {
