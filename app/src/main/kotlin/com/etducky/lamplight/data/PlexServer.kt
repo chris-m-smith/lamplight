@@ -65,7 +65,7 @@ class PlexServer(private val session: Session) : MediaServer {
                     append("password", password)
                     append("rememberMe", "true")
                 }))
-            }.body()
+            }.body<PlexUser>()
         } catch (e: ResponseException) {
             error(plexSignInProblem(e.response.status.value, e.response.bodyAsText(), addressGiven))
         }

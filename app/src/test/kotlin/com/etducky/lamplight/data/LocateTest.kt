@@ -40,6 +40,7 @@ private class Library(
     override val usesLinkCode get() = error("unused")
     override val streamHeaders get() = error("unused")
     override suspend fun login(server: String, username: String, password: String) = error("unused")
+    override suspend fun accountServers(username: String, password: String, addressGiven: Boolean) = error("unused")
     override suspend fun requestLinkCode() = error("unused")
     override suspend fun completeLink(link: LinkCode) = error("unused")
     override suspend fun signInTo(server: LinkedServer) = error("unused")
