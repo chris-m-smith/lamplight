@@ -112,6 +112,30 @@ final class SessionTests: XCTestCase {
         XCTAssertEqual(publicInfoUrl(" 10.0.0.5:8096 "), "http://10.0.0.5:8096/System/Info/Public")
     }
 
+    func testOffersOneSignInChoiceForEmbyAndJellyfinAndOneForPlex() {
+        XCTAssertEqual(SignInChoice.allCases.map(\.label), ["Emby or Jellyfin", "Plex"])
+        XCTAssertEqual(SignInChoice.allCases.map(\.kind), [.emby, .plex])
+        XCTAssertEqual(signInChoice(for: .emby), .password)
+        XCTAssertEqual(signInChoice(for: .jellyfin), .password)
+        XCTAssertEqual(signInChoice(for: .plex), .link)
+    }
+
+    func testKnowsAPlexServerByItsOwnAnswer() {
+        XCTAssertEqual(plexIdentityUrl("10.0.0.5:32400/"), "http://10.0.0.5:32400/identity")
+        XCTAssertEqual(plexIdentityUrl("media.example.com/emby"), "https://media.example.com/identity")
+        XCTAssertTrue(isPlexIdentity("<MediaContainer size=\"0\" machineIdentifier=\"abc\"/>"))
+        XCTAssertFalse(isPlexIdentity("<html>Not found</html>"))
+        XCTAssertFalse(isPlexIdentity(""))
+        XCTAssertEqual(plexAddressNote, "This address is a Plex server. Choose Plex and sign in with a link code.")
+    }
+
+    func testTellsADescriptionThatNamesNoKindFromOneThatDoes() {
+        XCTAssertTrue(saysNothing(product: "", id: ""))
+        XCTAssertFalse(saysNothing(product: "", id: "a"))
+        XCTAssertFalse(saysNothing(product: "Jellyfin Server", id: ""))
+        XCTAssertFalse(saysNothing(product: "Jellyfin Server", id: "a"))
+    }
+
     func testAServerIsTheKindItSaysItIs() {
         XCTAssertEqual(serverKindOf(product: "Jellyfin Server", id: "a", picked: .emby), .jellyfin)
         XCTAssertEqual(serverKindOf(product: "Jellyfin Server", id: "a", picked: .jellyfin), .jellyfin)

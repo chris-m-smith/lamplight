@@ -147,6 +147,30 @@ fun serverKindOf(info: PublicInfo?, picked: ServerKind): ServerKind {
     }
 }
 
+/** Whether a server's description says nothing about which kind it is, as when it did not answer. */
+fun saysNothing(info: PublicInfo?): Boolean = info?.productName.orEmpty().isEmpty() && info?.id.orEmpty().isEmpty()
+
+/**
+ * The choices on the sign-in screen. Emby and Jellyfin share one, because they sign in the same
+ * way and the app finds out which of the two the server is. Plex signs in with a link code.
+ */
+@DoNotMutate
+enum class SignInChoice(val label: String, val kind: ServerKind) {
+    PASSWORD("Emby or Jellyfin", ServerKind.EMBY),
+    LINK("Plex", ServerKind.PLEX),
+}
+
+/** The sign-in choice that goes with a kind of server, for starting on the one last used. */
+fun signInChoiceFor(kind: ServerKind): SignInChoice = if (kind == ServerKind.PLEX) SignInChoice.LINK else SignInChoice.PASSWORD
+
+/** Where a Plex server says who it is without a sign-in. */
+fun plexIdentityUrl(server: String): String = "${normalizeServerUrl(server, ServerKind.PLEX)}/identity"
+
+/** Whether an answer from that address is a Plex server's. */
+fun isPlexIdentity(answer: String): Boolean = "machineIdentifier" in answer
+
+const val PLEX_ADDRESS_NOTE = "This address is a Plex server. Choose Plex and sign in with a link code."
+
 /** The host part of an address, for naming a server in the profile list. */
 fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':')
 

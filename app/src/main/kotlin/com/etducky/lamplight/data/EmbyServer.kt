@@ -7,6 +7,7 @@ import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
@@ -84,7 +85,10 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
      * sign-in screen still signs in, and the profile is saved as what the server is.
      */
     override suspend fun login(server: String, username: String, password: String) {
-        val found = serverKindOf(publicInfo(server), kind)
+        val info = publicInfo(server)
+        // A username and password given for a Plex server are answered with where to go, not with a bare error.
+        check(!saysNothing(info) || !answersAsPlex(server)) { PLEX_ADDRESS_NOTE }
+        val found = serverKindOf(info, kind)
         val base = normalizeServerUrl(server, found)
         val result: AuthResult = client.post {
             url("$base/Users/AuthenticateByName")
@@ -294,6 +298,15 @@ class EmbyServer(private val session: Session, private val kind: ServerKind) : M
     }
 
     /** The line that names this app and device. Jellyfin also carries the token in it. */
+    /** Whether the address is a Plex server's. A failure to ask means it is not known to be one. */
+    private suspend fun answersAsPlex(server: String): Boolean = try {
+        isPlexIdentity(client.get(plexIdentityUrl(server)).bodyAsText())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
     private fun identity(token: String, of: ServerKind = kind): String {
         val scheme = if (of == ServerKind.JELLYFIN) "MediaBrowser" else "Emby"
         val base = "$scheme Client=\"$CLIENT_NAME\", Device=\"Android TV\", DeviceId=\"${session.deviceId}\", Version=\"$CLIENT_VERSION\""

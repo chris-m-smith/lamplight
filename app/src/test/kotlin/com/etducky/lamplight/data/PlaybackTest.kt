@@ -98,6 +98,34 @@ class PlaybackTest {
     }
 
     @Test
+    fun `offers one sign-in choice for Emby and Jellyfin and one for Plex`() {
+        assertEquals(listOf("Emby or Jellyfin", "Plex"), SignInChoice.entries.map { it.label })
+        assertEquals(listOf(ServerKind.EMBY, ServerKind.PLEX), SignInChoice.entries.map { it.kind })
+        assertEquals(SignInChoice.PASSWORD, signInChoiceFor(ServerKind.EMBY))
+        assertEquals(SignInChoice.PASSWORD, signInChoiceFor(ServerKind.JELLYFIN))
+        assertEquals(SignInChoice.LINK, signInChoiceFor(ServerKind.PLEX))
+    }
+
+    @Test
+    fun `knows a Plex server by its own answer`() {
+        assertEquals("http://10.0.0.5:32400/identity", plexIdentityUrl("10.0.0.5:32400/"))
+        assertEquals("https://media.example.com/identity", plexIdentityUrl("media.example.com/emby"))
+        assertEquals(true, isPlexIdentity("<MediaContainer size=\"0\" machineIdentifier=\"abc\" version=\"1.40\"/>"))
+        assertEquals(false, isPlexIdentity("<html>Not found</html>"))
+        assertEquals(false, isPlexIdentity(""))
+        assertEquals("This address is a Plex server. Choose Plex and sign in with a link code.", PLEX_ADDRESS_NOTE)
+    }
+
+    @Test
+    fun `tells a description that names no kind from one that does`() {
+        assertEquals(true, saysNothing(null))
+        assertEquals(true, saysNothing(PublicInfo()))
+        assertEquals(false, saysNothing(PublicInfo(id = "abc")))
+        assertEquals(false, saysNothing(PublicInfo(productName = "Jellyfin Server")))
+        assertEquals(false, saysNothing(PublicInfo(id = "abc", productName = "Jellyfin Server")))
+    }
+
+    @Test
     fun `signs in as the kind of server that answers, whichever of the two was picked`() {
         val jellyfin = PublicInfo(id = "abc", productName = "Jellyfin Server")
         val emby = PublicInfo(id = "abc")

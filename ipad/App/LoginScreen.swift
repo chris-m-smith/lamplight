@@ -5,11 +5,11 @@ private let linkPollSeconds = 2.0
 private let linkPolls = 150
 private let fieldWidth: CGFloat = 480
 
-/// Pick the kind of server, give its address, then sign in the way that server expects:
-/// a username and password for Emby and Jellyfin, a link code for Plex.
+/// Pick how to sign in: a server address, username and password for Emby and Jellyfin, or a link
+/// code for Plex. Emby and Jellyfin share one choice, and the app asks the server which of the two it is.
 struct LoginScreen: View {
     @Environment(AppModel.self) private var model
-    @State private var kind = ServerKind.emby
+    @State private var choice = SignInChoice.password
 
     var body: some View {
         ScrollView {
@@ -18,14 +18,14 @@ struct LoginScreen: View {
                     .font(Lettering.title(36))
                     .foregroundStyle(Palette.paper)
                 HStack(spacing: 10) {
-                    ForEach(ServerKind.allCases, id: \.self) { option in
-                        ToggleChip(label: option.label, selected: option == kind) { kind = option }
+                    ForEach(SignInChoice.allCases, id: \.self) { option in
+                        ToggleChip(label: option.label, selected: option == choice) { choice = option }
                     }
                 }
-                if model.server(kind).usesLinkCode {
-                    LinkSignIn(api: model.server(kind))
+                if model.server(choice.kind).usesLinkCode {
+                    LinkSignIn(api: model.server(choice.kind))
                 } else {
-                    PasswordSignIn(api: model.server(kind))
+                    PasswordSignIn(api: model.server(choice.kind))
                 }
                 if model.features.playlists {
                     Button("Live TV playlists") { model.open(.playlists) }
@@ -35,7 +35,7 @@ struct LoginScreen: View {
             .padding(Layout.edge)
             .frame(maxWidth: .infinity)
         }
-        .onAppear { kind = model.session.kind }
+        .onAppear { choice = signInChoice(for: model.session.kind) }
     }
 }
 

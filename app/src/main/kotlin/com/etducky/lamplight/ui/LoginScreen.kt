@@ -22,7 +22,8 @@ import com.etducky.lamplight.data.LinkCode
 import com.etducky.lamplight.data.LinkedServer
 import com.etducky.lamplight.data.MediaServer
 import com.etducky.lamplight.BuildConfig
-import com.etducky.lamplight.data.ServerKind
+import com.etducky.lamplight.data.SignInChoice
+import com.etducky.lamplight.data.signInChoiceFor
 import com.etducky.lamplight.data.friendlyMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -32,17 +33,16 @@ private const val LINK_POLLS = 150
 private val FIELD = Modifier.width(480.dp)
 
 /**
- * Pick the kind of server, give its address, then sign in the way that server expects:
- * a username and password for Emby and Jellyfin, a link code for Plex. Emby and Jellyfin sign
- * in the same way, and the app asks the server which of the two it is, so either choice works
- * for both.
+ * Pick how to sign in: a server address, username and password for Emby and Jellyfin, or a link
+ * code for Plex. Emby and Jellyfin share one choice, and the app asks the server which of the two
+ * it is.
  */
 @Composable
 fun LoginScreen(onSignedIn: () -> Unit, open: (String) -> Unit) {
     val app = app()
-    var kind by rememberSaveable { mutableStateOf(app.session.kind) }
+    var choice by rememberSaveable { mutableStateOf(signInChoiceFor(app.session.kind)) }
     var server by rememberSaveable { mutableStateOf("") }
-    val api = app.server(kind)
+    val api = app.server(choice.kind)
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -51,7 +51,7 @@ fun LoginScreen(onSignedIn: () -> Unit, open: (String) -> Unit) {
     ) {
         Text("Connect to your server", style = MaterialTheme.typography.headlineMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ServerKind.entries.forEach { option -> ToggleChip(option.label, option == kind) { kind = option } }
+            SignInChoice.entries.forEach { option -> ToggleChip(option.label, option == choice) { choice = option } }
         }
         if (api.usesLinkCode) {
             LinkSignIn(api, onSignedIn)

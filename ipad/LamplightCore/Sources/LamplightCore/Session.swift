@@ -204,6 +204,52 @@ public func serverKindOf(product: String, id: String, picked: ServerKind) -> Ser
     return picked
 }
 
+/// Whether a server's description says nothing about which kind it is, as when it did not answer.
+public func saysNothing(product: String, id: String) -> Bool {
+    product.isEmpty && id.isEmpty
+}
+
+/// The choices on the sign-in screen. Emby and Jellyfin share one, because they sign in the same
+/// way and the app finds out which of the two the server is. Plex signs in with a link code.
+public enum SignInChoice: String, CaseIterable, Hashable {
+    case password
+    case link
+
+    public var label: String {
+        if self == .link {
+            return "Plex"
+        }
+        return "Emby or Jellyfin"
+    }
+
+    public var kind: ServerKind {
+        if self == .link {
+            return .plex
+        }
+        return .emby
+    }
+}
+
+/// The sign-in choice that goes with a kind of server, for starting on the one last used.
+public func signInChoice(for kind: ServerKind) -> SignInChoice {
+    if kind == .plex {
+        return .link
+    }
+    return .password
+}
+
+/// Where a Plex server says who it is without a sign-in.
+public func plexIdentityUrl(_ server: String) -> String {
+    "\(normalizeServerUrl(server, kind: .plex))/identity"
+}
+
+/// Whether an answer from that address is a Plex server's.
+public func isPlexIdentity(_ answer: String) -> Bool {
+    answer.contains("machineIdentifier")
+}
+
+public let plexAddressNote = "This address is a Plex server. Choose Plex and sign in with a link code."
+
 /// The host part of an address, for naming a server in the profile list.
 public func hostOf(_ url: String) -> String {
     let afterScheme = url.components(separatedBy: "://").dropFirst().joined(separator: "://")

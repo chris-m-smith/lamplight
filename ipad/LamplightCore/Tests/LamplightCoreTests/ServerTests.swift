@@ -68,7 +68,8 @@ final class EmbyServerTests: XCTestCase {
         let session = Session(store: MemoryStore())
         let http = FakeTransport()
         http.answers = [
-            ("System/Info/Public", "{\"ProductName\": \"Jellyfin Server\", \"Id\": \"s1\"}"),
+            ("System/Info/Public", "{\"ProductName\": \"Jellyfin Server\"}"),
+            ("/identity", "<MediaContainer machineIdentifier=\"abc\"/>"),
             ("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\", \"Name\": \"Ada\"}}")
         ]
         try await EmbyServer(session: session, kind: .emby, http: http).login(server: "j.example/emby", username: "ada", password: "pw")
@@ -89,6 +90,7 @@ final class EmbyServerTests: XCTestCase {
         let http = FakeTransport()
         http.answers = [
             ("System/Info/Public", "{\"Id\": \"s1\", \"ServerName\": \"Den\"}"),
+            ("/identity", "<MediaContainer machineIdentifier=\"abc\"/>"),
             ("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\", \"Name\": \"Ada\"}}")
         ]
         try await EmbyServer(session: session, kind: .jellyfin, http: http).login(server: "e.example", username: "ada", password: "pw")
@@ -107,9 +109,40 @@ final class EmbyServerTests: XCTestCase {
             http.failing = ["System/Info/Public"]
             http.answers = [("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\"}}")]
             try await EmbyServer(session: session, kind: picked, http: http).login(server: "a.example", username: "ada", password: "pw")
-            XCTAssertEqual(http.requests.count, 2)
+            XCTAssertEqual(http.requests.map(\.url), [
+                "https://a.example/System/Info/Public", "https://a.example/identity", http.last.url
+            ])
             XCTAssertEqual(session.kind, picked)
         }
+    }
+
+    func testAPasswordForAPlexServerIsAnsweredWithWhereToGo() async {
+        for publicAnswer in ["{}", "not json"] {
+            let session = Session(store: MemoryStore())
+            let http = FakeTransport()
+            http.answers = [
+                ("System/Info/Public", publicAnswer),
+                ("/identity", "<MediaContainer machineIdentifier=\"abc\"/>"),
+                ("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\"}}")
+            ]
+            do {
+                try await EmbyServer(session: session, kind: .emby, http: http).login(server: "10.0.0.5:32400", username: "ada", password: "pw")
+                XCTFail("expected a failure")
+            } catch {
+                XCTAssertEqual(friendlyMessage(error), "This address is a Plex server. Choose Plex and sign in with a link code.")
+            }
+            XCTAssertEqual(http.last.url, "http://10.0.0.5:32400/identity")
+            XCTAssertFalse(session.isLoggedIn)
+        }
+    }
+
+    func testAnAddressThatFailsToSayItIsPlexIsSignedInToAsPicked() async throws {
+        let session = Session(store: MemoryStore())
+        let http = FakeTransport()
+        http.failing = ["/identity"]
+        http.answers = [("AuthenticateByName", "{\"AccessToken\": \"tok\", \"User\": {\"Id\": \"u1\"}}")]
+        try await EmbyServer(session: session, kind: .emby, http: http).login(server: "a.example", username: "ada", password: "pw")
+        XCTAssertEqual(session.kind, .emby)
     }
 
     func testAnAnswerWithNoTokenIsNotASignIn() async {

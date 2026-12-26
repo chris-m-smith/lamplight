@@ -37,7 +37,12 @@ public final class EmbyServer: MediaServer {
     /// Jellyfin take the same username and password, so picking the other one of the two on the
     /// sign-in screen still signs in, and the profile is saved as what the server is.
     public func login(server: String, username: String, password: String) async throws {
-        let found = await foundKind(server)
+        let said = await described(server)
+        // A username and password given for a Plex server are answered with where to go, not with a bare error.
+        if saysNothing(product: said.product, id: said.id), await answersAsPlex(server) {
+            throw Failure(plexAddressNote)
+        }
+        let found = serverKindOf(product: said.product, id: said.id, picked: kind)
         let base = normalizeServerUrl(server, kind: found)
         var identityHeader = "X-Emby-Authorization"
         if found == .jellyfin {
@@ -57,12 +62,20 @@ public final class EmbyServer: MediaServer {
         session.signIn(Profile(userId: userId, name: name, token: token, serverUrl: base, kind: found, serverName: hostOf(base)))
     }
 
-    /// The kind of server at an address, by its own description. With no answer, the kind that was picked.
-    func foundKind(_ server: String) async -> ServerKind {
+    /// What the server at an address says about itself: its product name and its id, both empty with no answer.
+    func described(_ server: String) async -> (product: String, id: String) {
         guard let info = try? await http.send(HTTPRequest(url: publicInfoUrl(server))).json else {
-            return kind
+            return ("", "")
         }
-        return serverKindOf(product: info["ProductName"].string ?? "", id: info["Id"].text ?? "", picked: kind)
+        return (info["ProductName"].string ?? "", info["Id"].text ?? "")
+    }
+
+    /// Whether the address is a Plex server's. A failure to ask means it is not known to be one.
+    func answersAsPlex(_ server: String) async -> Bool {
+        guard let answer = try? await http.send(HTTPRequest(url: plexIdentityUrl(server))) else {
+            return false
+        }
+        return isPlexIdentity(String(decoding: answer.body, as: UTF8.self))
     }
 
     public func requestLinkCode() async throws -> LinkCode {
