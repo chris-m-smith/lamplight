@@ -11,6 +11,9 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # Publishing the build as a release needs to write to the repository.
+    permissions:
+      contents: write
     steps:
       # This repository uses SHA-256 object names, which actions/checkout@v4 cannot fetch.
       - name: Check out
@@ -51,3 +54,21 @@ jobs:
         with:
           name: lamplight-github-playlists
           path: lamplight-github-playlists.apk
+      # One release always holds the newest build from main, so its download address never changes.
+      # Store files are not attached. The release notes link to the store listings.
+      - name: Publish the latest build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -m1 'versionName = ' app/build.gradle.kts | cut -d'"' -f2)
+          {
+            echo "Lamplight With IPTV $version, built from commit ${GITHUB_SHA:0:7} by Build run $GITHUB_RUN_NUMBER."
+            echo
+            echo "This is the build from this repository. It installs beside the store app and is signed with the public test key."
+            echo
+            cat docs/store/LISTINGS.md
+          } > notes.md
+          gh release delete latest-build --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh release create latest-build lamplight-github-playlists.apk --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Lamplight With IPTV $version (latest build)" --notes-file notes.md --latest

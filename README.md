@@ -54,7 +54,13 @@ A store app and Lamplight With IPTV install side by side, each with its own sign
 
 ## Get the app
 
-**Download a build.** Every push to `main` runs the Build workflow. Open the [Actions tab](../../actions/workflows/build.yml), pick the latest successful run, and download the `lamplight-github-playlists` artifact. Unzip it to get `lamplight-github-playlists.apk`. GitHub asks you to be signed in to download artifacts.
+**From a store.**
+
+- [Lamplight on Google Play](https://play.google.com/store/apps/details?id=com.etducky.lamplight)
+- Lamplight on the Amazon Appstore is in review. A link goes here when it is listed.
+- [Lamplight for Media Servers on the App Store](https://apps.apple.com/app/id6847344834), for iPad
+
+**Download a build.** [lamplight-github-playlists.apk](../../releases/latest/download/lamplight-github-playlists.apk) is always the newest Lamplight With IPTV. Every push to `main` runs the Build workflow, and a build that passes replaces the file on the [latest build release](../../releases/latest). The release notes say which version and commit it was built from.
 
 **Or build it yourself.**
 
@@ -250,7 +256,7 @@ Jellyfin support targets 10.9 and later. Requests use the `Authorization: MediaB
 
 An iPad version lives in [`ipad/`](ipad/README.md). It is a separate app written in Swift, with the same sections as the Android app: sign-in for Emby, Jellyfin and Plex, Home, browsing and search, title pages, the player and its options, music, Discover and requests, live TV from the server, live TV playlists, trailers, profiles and playback defaults.
 
-It has no kiosk mode, no open at power-on and no Apps section, because iPadOS does not allow an app to do those. It is not in the App Store yet. The iPad build workflow builds it for the simulator on every change, and nothing has been run on a real iPad so far.
+It has no kiosk mode, no open at power-on and no Apps section, because iPadOS does not allow an app to do those. It is in the App Store as [Lamplight for Media Servers](https://apps.apple.com/app/id6847344834). The iPad build workflow builds it for the simulator on every change.
 
 ## Working on the code
 
