@@ -22,9 +22,11 @@ import androidx.tv.material3.Text
 import com.etducky.lamplight.BuildConfig
 import com.etducky.lamplight.DeviceModes
 import com.etducky.lamplight.data.bootPermissionCommand
-import com.etducky.lamplight.data.disableCommands
-import com.etducky.lamplight.data.enableCommands
+import com.etducky.lamplight.data.kioskHeldNotes
+import com.etducky.lamplight.data.kioskMayTurnOff
+import com.etducky.lamplight.data.kioskNotes
 import com.etducky.lamplight.data.kioskOffered
+import com.etducky.lamplight.data.switchedOffHomeApps
 import com.etducky.lamplight.data.otherHomeApps
 
 /** The device screen is for televisions, in builds that have opening at power-on and kiosk mode. */
@@ -38,6 +40,9 @@ fun DeviceScreen() {
     val session = app().session
     var atBoot by remember { mutableStateOf(session.startAtBoot) }
     var kiosk by remember { mutableStateOf(DeviceModes.isHomeApp(context)) }
+    var held by remember { mutableStateOf(false) }
+    val othersOn = otherHomeApps(DeviceModes.homeApps(context), context.packageName)
+    val switchedOff = switchedOffHomeApps(DeviceModes.homeApps(context, switchedOffToo = true), othersOn, context.packageName)
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = SCREEN_PADDING, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -51,14 +56,18 @@ fun DeviceScreen() {
             }
             if (kioskOffered(BuildConfig.KIOSK, LocalIsTv.current, DeviceModes.isFireTv(context))) {
                 ToggleChip("Kiosk mode", kiosk) {
-                    kiosk = !kiosk
-                    DeviceModes.setHomeApp(context, kiosk)
+                    // Turning it off with no other home app switched on would leave the device with no home screen.
+                    held = kiosk && !kioskMayTurnOff(othersOn)
+                    if (!held) {
+                        kiosk = !kiosk
+                        DeviceModes.setHomeApp(context, kiosk)
+                    }
                 }
             }
             PillButton(onClick = { DeviceModes.openSettings(context) }) { Text("Device settings") }
         }
         if (atBoot) BootNotes(DeviceModes.mayOpenItself(context), context.packageName)
-        if (kiosk) KioskNotes(otherHomeApps(DeviceModes.homeApps(context), context.packageName))
+        if (held) Notes(kioskHeldNotes(switchedOff)) else if (kiosk) Notes(kioskNotes(othersOn, switchedOff))
     }
 }
 
@@ -74,17 +83,6 @@ private fun BootNotes(allowed: Boolean, appPackage: String) {
                 "After that, Lamplight opens by itself when the device restarts. Some devices take a minute or two to get to it. Waking from sleep does not count as a restart.",
             )
         },
-    )
-}
-
-@Composable
-private fun KioskNotes(others: List<String>) {
-    Notes(
-        listOf("Lamplight is now a home app. To make the Home button and power-on land here, switch off the device's own home app from a computer:") +
-            disableCommands(others) +
-            listOf("Keep debugging turned on first. If it is off and something goes wrong, the only way back is a factory reset. To undo:") +
-            enableCommands(others) +
-            listOf("Then turn Kiosk mode off here. Device settings stay reachable from the button above."),
     )
 }
 

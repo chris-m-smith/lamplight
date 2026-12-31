@@ -46,9 +46,10 @@ object DeviceModes {
     }.getOrDefault(false)
 
     /** Every package on the device that offers a home screen, this app included while its entry is on. */
-    fun homeApps(context: Context): List<String> {
+    fun homeApps(context: Context, switchedOffToo: Boolean = false): List<String> {
         val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
-        return context.packageManager.queryIntentActivities(home, 0).map { it.activityInfo.packageName }
+        val flags = if (switchedOffToo) PackageManager.MATCH_DISABLED_COMPONENTS else 0
+        return context.packageManager.queryIntentActivities(home, flags).map { it.activityInfo.packageName }
     }
 
     /** Apps with an entry on a television home screen or an ordinary one. Android only tells a build that declares it wants to know. */

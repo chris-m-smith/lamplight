@@ -211,7 +211,7 @@ adb shell pm disable-user --user 0 com.google.android.apps.tv.launcherx
 adb shell pm disable-user --user 0 com.google.android.tungsten.setupwraith
 ```
 
-To undo it, run `adb shell pm enable <package>` for each and turn Kiosk mode off. Keep debugging turned on before you start. If it is off and something goes wrong, the way back is a factory reset.
+To undo it, run `adb shell pm enable <package>` for each, then turn Kiosk mode off. Kiosk mode stays on while Lamplight is the only home screen, because turning it off then would leave the Home button with a black screen. The screen lists the commands that switch the device's own home app back on. Keep debugging turned on before you start. If it is off and something goes wrong, the way back is a factory reset.
 
 **Apps**
 
