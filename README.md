@@ -57,7 +57,7 @@ A store app and Lamplight With IPTV install side by side, each with its own sign
 **From a store.**
 
 - [Lamplight on Google Play](https://play.google.com/store/apps/details?id=com.etducky.lamplight)
-- Lamplight on the Amazon Appstore is in review. A link goes here when it is listed.
+- [Lamplight on the Amazon Appstore](https://www.amazon.com/gp/mas/dl/android?p=com.etducky.lamplight), for Fire TV
 - [Lamplight for Media Servers on the App Store](https://apps.apple.com/app/id6847344834), for iPad
 
 **Download a build.** [lamplight-github-playlists.apk](../../releases/latest/download/lamplight-github-playlists.apk) is always the newest Lamplight With IPTV. Every push to `main` runs the Build workflow, and a build that passes replaces the file on the [latest build release](../../releases/latest). The release notes say which version and commit it was built from.
